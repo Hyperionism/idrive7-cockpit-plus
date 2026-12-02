@@ -409,7 +409,7 @@ keep it gentle	保持温和驾驶
 paused - stay under	已暂停，请保持低于
 Real electric range	实际纯电续航
 Range	续航
-Energy	能量
+Energy	能耗
 Charge log	充电记录
 Diagnostics	诊断
 Signals	信号
@@ -492,7 +492,7 @@ available	可用
 n/a	不可用
 Control units	控制单元
 Faults	故障
-Check Control	检查控制信息
+Check Control	车辆检查信息
 Check Control messages	检查控制信息
 Control units that answered	已响应的控制单元
 Active now	当前存在
@@ -631,7 +631,7 @@ lasts ~	预计可用约
 a typical	典型值
 there	处
 at	在
-pace	能耗
+pace	驾驶节奏
 learned	已学习
 in	剩余
 by	到期
@@ -657,7 +657,7 @@ conditions not correct	当前条件不满足
 out of range	请求超出范围
 security access denied	安全访问被拒绝
 programming failure	编程失败
-pending	等待中
+pending	等待响应
 not supported in session	当前会话不支持
 Debug mode active (SSH open)	调试模式已启用（SSH 已开放）
 HU-H: Reset	HU-H：主机复位
@@ -958,7 +958,7 @@ MAP –	程序 –
 MG1 flap control is confirmed but not armed (needs bench validation + authorisation)	MG1 阀门控制已确认但未启用（需台架验证及授权）
 MHD flap control is not armed	MHD 阀门控制未启用
 MHD — exhaust flap	MHD：排气阀门
-Map	自适应图
+Map	地图
 Max Cooling	最大冷却
 NONE	无
 No answer from the DME	DME 未响应
@@ -1037,7 +1037,7 @@ Gear	挡位
 IDENTIFYING	识别中
 KF1 / KF2 keep separate adaptation maps.	KF1／KF2 分别保存自适应图。
 LINK STALE	连接数据已过期
-LIVE	实时
+LIVE	直播
 LIVE — UNVERIFIED	实时（未经验证）
 LOCKED HIGH	高位锁止
 LOCKED LOW	低位锁止
@@ -1700,3 +1700,294 @@ Bank 2	气缸列 2
 SOOT, BANK 1	碳烟，气缸列 1
 SOOT, BANK 2	碳烟，气缸列 2
 Bank 1	气缸列 1
+12V AUX	12 V 辅助电池
+12V BATTERY LOW	12 V 电池电量低
+12V Battery %	12 V 电池电量
+12V Battery Critical V (Red)	12 V 电池电压过低（红色）
+12V Battery Low % (Amber)	12 V 电池电量偏低（琥珀色）
+12V CHARGE	12 V 电池电量
+12V VOLTAGE CRITICAL	12 V 电池电压严重偏低
+12V VOLTS	12 V 电池电压
+12V battery %	12 V 电池电量
+12V battery voltage	12 V 电池电压
+200 m before turn	转向前 200 米
+350 m before turn (default)	转向前 350 米（默认）
+500 m before turn	转向前 500 米
+800 m before turn	转向前 800 米
+Active Alert Preview	当前预览的提示
+Ahead	前方
+Alerts	提醒
+Always draw HUD nav + metrics (never yield)	始终显示 HUD 导航和读数
+Always show while routing	导航时始终显示
+Amber	琥珀色
+Arrival	到达
+Auto (12V % / 12V V / IAT)	自动（12 V 电量／电压／进气温度）
+Auto (FullView map only)	自动（仅全视图地图）
+Auto (detect BEV / PHEV / ICE)	自动识别纯电、插混或燃油
+Auto (follow car)	自动（跟随车辆）
+Auto (when off car)	自动（未连接车辆时）
+Auto fit plate & center (default)	自动适应并居中（默认）
+Automatic	自动
+Badge	徽标
+Band	频段
+Below speed Line 1 (top)	车速下方第 1 行（上）
+Below speed Line 2 (bottom)	车速下方第 2 行（下）
+Below-speed readout background	车速下方读数背景
+Bezel fade width	边框渐隐宽度
+Blue	蓝色
+Boost & pressure unit	增压与压力单位
+Bottom ETA capsule	底部到达时间栏
+Bottom arrival ETA capsule	底部预计到达时间
+Bottom-left temperatures	左下角温度
+Bottom-right indicator	右下角指示项
+Brake ECU (DSC 0x29 Hydraulic & Regen)	制动控制单元（DSC 0x29，液压与能量回收）
+CHARGING  -  LOCKED	正在充电 · 已锁止
+CHARGING  -  PRECOND	正在充电 · 预调温
+Cabin temperature (left of ambient)	车内温度（车外温度左侧）
+Center Small Map (OEM 0x100 + widgets & BC)	中央小地图（原厂 0x100、小组件和 BC）
+Center text inside plate	卡片内文字居中
+Centre	居中
+Channel	频道
+Channels	频道
+Charging	充电中
+Charging (auto)	充电中（自动）
+Classic	经典
+Classic BMW OEM	BMW 原厂经典
+Clear Active Preview	清除当前预览
+Clock	时钟
+Cluster	仪表
+Cluster & HUD Renderer	仪表和 HUD 渲染器
+Cluster + HUD	仪表和抬头显示
+Cluster Nav & Speed Layout	仪表导航与车速布局
+Cluster only	仅仪表
+Cluster outer readouts	仪表外侧读数
+Cluster readout X offset	仪表读数水平偏移
+Cluster readout Y offset	仪表读数垂直偏移
+Cockpit+	增强型数字座舱
+Cockpit+ Status	Cockpit+ 状态
+Cockpit+ for BMW iDrive 7 (KOMBI4 + HUD): calibrated KOMBI4 bezel SDF FullView with 340/7 halo & custom fade width, symmetric Center Small Map (0x203), Pure Stock 0x100+0x200 mode, smooth BC card cycling, raised 5AU turn card & ETA pill, and bold HUD navigation	面向 ID7 仪表和 HUD 的布局、导航显示与主题。依赖作者提供的专用渲染组件。
+Compact (85%)	紧凑（85%）
+Compact 36 px (wider map)	紧凑 36 像素（地图更宽）
+Connect	连接
+Continue straight	继续直行
+Current gear (1-8 in D)	当前挡位（D 挡内 1–8）
+Current gear (D1-D8)	当前挡位（D1–D8）
+Custom (use pixel setting below)	自定义（使用下方像素设置）
+Custom map fade width	自定义地图渐隐宽度
+Data	数据
+Date	日期
+Deep translucent glass	深色半透明玻璃
+Demo ICE (B48 / B58)	燃油演示（B48／B58）
+Demo PHEV (530e)	插混演示（530e）
+Demo PHEV Charging	插混充电演示
+Destination	目的地
+Diamond	菱形
+Digital speed overlay	数字车速叠加层
+Dim	调暗
+Disconnect	断开连接
+Disconnected	已断开
+Display language	显示语言
+Display target	显示目标
+Down	向下
+Drag	直线加速
+Draw HUD nav + yield during lane / mini-map	显示 HUD 导航，车道指引或小地图出现时让出空间
+Draw HUD nav + yield for intersection mini-map	显示 HUD 导航，路口小地图出现时让出空间
+ENGINE OIL	机油
+EST. FINISH	预计完成
+ETA	预计到达时间
+ETA capsule X offset	到达时间栏水平偏移
+ETA capsule Y offset	到达时间栏垂直偏移
+ETA capsule background	到达时间栏背景
+ETA capsule size	到达时间栏尺寸
+Effect	影响
+Efficiency (mi/kWh or MPG)	能耗（mi/kWh 或 MPG）
+Efficiency + Gear	能耗和挡位
+Efficiency / Charging kW	能耗／充电功率
+Empty	空
+Engine & Gearbox Temperatures	发动机和变速箱温度
+Engine battery-charge bar (PHEV)	发动机发电条（插混）
+English	英语
+Extra Large (130%)	特大（130%）
+Factor	影响因素
+Fast 30 px	快速 30 像素
+Fill	填满屏幕
+Fine 2 px	精细 2 像素
+Fit	适应屏幕
+Follow build default	使用当前构建的默认语言
+Font	字体
+Frameless (no background)	无边框（无背景）
+Friction brake bar	摩擦制动条
+Friction brake indicator	摩擦制动指示
+From	起始值
+Frosted smoke glass	烟灰磨砂玻璃
+Full-screen CarPlay map host	CarPlay 全屏地图布局
+FullView Map (alpha cutout, default)	全视图地图（透明裁切，默认）
+GEARBOX OIL HOT	变速箱油温偏高
+GPU	GPU 硬件渲染
+Gear digit X offset	挡位数字水平偏移
+Gear digit Y offset	挡位数字垂直偏移
+Gear display	挡位显示
+Gearbox & Friction Brake	变速箱和摩擦制动
+Gearbox Critical (Red)	变速箱温度过高（红色）
+Gearbox Hot (Amber)	变速箱温度偏高（琥珀色）
+General	通用
+HUD	抬头显示
+HUD + Nav	抬头显示与导航
+HUD Lead-Car Headway (GapVehicleAhead)	HUD 前车间距（GapVehicleAhead）
+HUD Line 1 (top)	HUD 第 1 行（顶部）
+HUD Line 2 (middle)	HUD 第 2 行（中间）
+HUD Line 3 (bottom)	HUD 第 3 行（底部）
+HUD Navigation & Mini-Map Detector	HUD 导航及小地图检测
+HUD during navigation	导航时的抬头显示
+HUD over Waze	抬头显示上的 Waze 导航
+HUD telemetry & nav	HUD 车辆读数和导航
+HV BATT	高压电池
+HV Battery %	动力电池电量
+HV Battery % + Oil temp	动力电池电量与机油温度
+HV Battery (Charge / Power / Temp)	动力电池（电量／功率／温度）
+HV PACK	高压电池组
+HV battery % (bottom corner)	动力电池电量（底部角落）
+HV battery % on gauge (PHEV)	表盘显示动力电池电量（插混）
+HV battery temp	动力电池温度
+Handshake	连接握手
+Headway	跟车时距
+Hidden	隐藏
+Hide HUD metrics during entire active route	导航路线开启期间隐藏 HUD 读数
+LIVE AUDIO	正在播放
+Language	语言
+Large	大
+Large (115%)	大（115%）
+Last	上次
+Later	稍后观看
+Layout	布局
+Lead-car headway	前车间距
+Lead-car headway (HUD)	HUD 前车间距
+Left	左侧
+Left align (classic)	左对齐（经典）
+Light translucent glass	浅色半透明玻璃
+Live Telemetry & Diagnostics	实时读数与诊断
+Locked	已锁定
+Long	长
+Look	外观
+Match BMW OEM (+2.5% +1.5 km/h)	匹配 BMW 原厂显示（+2.5% 再加 1.5 km/h）
+Max	最大
+Media card ambient album backdrop	媒体卡片使用专辑封面背景
+Menu	菜单
+Metric (km/h, L/100km, kWh/100km, degC, bar)	公制（km/h、L/100km、kWh/100km、°C、bar）
+Metrics Active	数据监测中
+Metrics Paused	数据监测已暂停
+Miles	英里
+Minimal	精简
+Mode	模式
+Move step size	移位步长
+NEXT	下一项
+Names	名称
+Native Map	原车地图
+Navigation	导航
+Next	下一项
+Next to D (bottom bar)	D 旁边（底栏）
+No Media Playing	没有正在播放的媒体
+Offset	偏移
+Oil + Coolant	机油与冷却液
+Oil + Coolant temp	机油和冷却液温度
+Oil + Gearbox oil	机油与变速箱油
+Outline	轮廓
+Page	第
+Pause	暂停
+Petrol / Diesel (ICE)	燃油（汽油／柴油）
+Player	播放器
+Playing	正在播放
+Plug-In Charging & Finish Prognosis	插枪充电与预计完成时间
+Plug-in Hybrid (530e / 330e / 45e)	插电混动（530e／330e／45e 等）
+Plugged in	充电线已接入
+Position	位置
+Power / Boost + Gear	功率／增压和挡位
+Power / RPM & Boost	功率／转速和增压
+Powertrain	动力系统
+Powertrain & Instant Efficiency	动力总成和瞬时能耗
+Press BC for Trip Info	按 BC 查看行程信息
+Press BC to dismiss	按 BC 关闭
+Preview	预览
+Probe	数据检查
+Pure Electric (i4 / iX / iX3 / BEV)	纯电（i4／iX／iX3 等）
+Pure Stock Map (0x100 native dials & stock BC)	原厂地图（0x100 原厂表盘和 BC）
+Read-Only UDS & Aux Telemetry	只读 UDS 和辅助读数
+Reading UDS...	正在读取 UDS 数据…
+Record 30s Brake & HUD Nav Probe	记录 30 秒制动与 HUD 导航诊断
+Recording Probe (30s)...	正在记录诊断数据（30 秒）…
+Red	红色
+Resolution	分辨率
+Right	右侧
+Right Widget (Media & BC Button)	右侧小组件（媒体和 BC 按钮）
+Right widget: Media playback	右侧小组件：媒体播放
+Right widget: Tire pressure & alerts	右侧小组件：胎压和提示
+Right widget: Trip & powertrain	右侧小组件：行程和动力
+Save	保存
+Saved	已保存
+Segments + bar / g	分段、条形和 G 值
+Segments only	仅分段
+Select	选择
+Selected	已选择
+Size	尺寸
+Skip	跳过
+Small	小
+Smart Alert Previews	异常提示预览
+Smart anomaly alerts (TPMS / 12V / Gearbox)	异常提示（胎压／12 V 电池／变速箱）
+Soft 84 px (wider fade)	柔和 84 像素（渐隐更宽）
+Speed display offset	显示车速偏移
+Speed font style	车速字体样式
+Speed overlay X offset	车速叠加层水平偏移
+Speed overlay Y offset	车速叠加层垂直偏移
+Speed overlay background	车速叠加层背景
+Speed overlay size	车速叠加层尺寸
+Sport (YouSheBiaoTiHei)	运动（优设标题黑）
+Square	方形
+Standard (100%)	标准（100%）
+Standard 10 px (default)	标准 10 像素（默认）
+Standard 52 px (default)	标准 52 像素（默认）
+Stop	停止
+Store	应用商店
+Subs	订阅
+TIRE FLAT - CRITICAL	轮胎严重失压
+TIRE TEMP HIGH	胎温偏高
+TPMS Critical Flat (Red)	胎压极低（红色）
+TPMS Hot Tire (Amber)	轮胎温度过高（琥珀色）
+TPMS Low Pressure (Amber)	胎压偏低（琥珀色）
+TRIP AVG	本次行程平均值
+TRIP DIST	本次行程里程
+Thin outline border only	仅显示细边框
+Time + distance + closing speed	时距、距离和接近速度
+Time + distance only	仅时距和距离
+Tires	轮胎
+Top-center iOS turn card	顶部居中的 iOS 转向卡片
+Top-center iOS turn card (5AU pocket)	顶部居中的 iOS 转向卡片（5AU 区域）
+Track	赛道
+Traditional Chinese	繁體中文
+True speed (+0, default)	实际车速（+0，默认）
+Turn card X offset	转向卡片水平偏移
+Turn card Y offset	转向卡片垂直偏移
+Turn card alignment	转向卡片对齐方式
+Turn card background	转向卡片背景
+Turn card size	转向卡片尺寸
+Turn card text X offset	转向卡片文字水平偏移
+Turn card text offset	转向卡片文字偏移
+Turn card trigger distance	转向卡片显示距离
+UK (mph, MPG UK, mi/kWh, degC, psi)	英制（mph、英制 MPG、mi/kWh、°C、psi）
+US (mph, MPG, mi/kWh, degF, psi)	美制（mph、MPG、mi/kWh、°F、psi）
+Units & Thresholds	单位与阈值
+Units system	单位制
+Vector	矢量
+Vehicle type	动力类型
+Version	版本
+View	查看
+Waiting for cluster-render	正在等待仪表渲染组件
+Warm	已暖机
+Warm oil threshold	暖机机油温度阈值
+Waze HUD	Waze 抬头导航
+Widget Position Studio	小组件位置调整
+Widget to adjust	选择需要调整的小组件
+Widgets	小组件
+frames	帧
+month	个月
+none	无
+segment	片段
