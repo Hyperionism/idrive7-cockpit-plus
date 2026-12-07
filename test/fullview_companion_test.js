@@ -98,6 +98,44 @@ function testActivateAndDeactivateWithExistingLocalConf() {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+function testRepeatedActivateRestoresInitiallyAbsentLocalConf() {
+  // Include a backup left by older releases after repeated activation.
+  for (const legacyBackup of [false, true]) {
+    const tmp = mkTempDir();
+    try {
+      const wocDir = path.join(tmp, 'waze-on-cluster');
+      const crDir = path.join(tmp, 'cluster-render');
+      fs.mkdirSync(path.join(wocDir, 'vehicles'), { recursive: true });
+      fs.mkdirSync(crDir);
+      fs.writeFileSync(path.join(wocDir, 'vehicles', 'ID7.conf'), SAMPLE_ID7_CONF, 'utf8');
+      const localPath = path.join(wocDir, 'waze-on-cluster.local.conf');
+      const backupPath = localPath + '.cockpit-bak';
+      const statePath = path.join(wocDir, 'cockpit-fullview.state.json');
+      const opts = { wocDir, crDir, skipSystemctl: true };
+
+      activate(opts);
+      if (legacyBackup) fs.copyFileSync(localPath, backupPath);
+      activate(opts);
+      activate(opts);
+      assert.strictEqual(JSON.parse(fs.readFileSync(statePath, 'utf8')).hadLocalConf, false);
+      if (!legacyBackup) {
+        assert.strictEqual(fs.existsSync(backupPath), false, 'must never back up a generated local.conf as the original');
+      }
+
+      deactivate(opts);
+      for (const filePath of [localPath, backupPath, statePath,
+        path.join(wocDir, 'vehicles', `${PROFILE_NAME}.conf`)]) {
+        assert.strictEqual(fs.existsSync(filePath), false, 'must remove generated state on deactivate: ' + filePath);
+      }
+      deactivate(opts);
+      assert.strictEqual(fs.existsSync(localPath), false, 'repeated deactivate must keep the original absent state');
+      assert.strictEqual(fs.readFileSync(path.join(wocDir, 'vehicles', 'ID7.conf'), 'utf8'), SAMPLE_ID7_CONF);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+}
+
 function testRepairAndRestoreStaleClusterRenderLocalConf() {
   const tmp = mkTempDir();
   const wocDir = path.join(tmp, 'waze-on-cluster');
@@ -699,6 +737,7 @@ function main() {
   const tests = [
     testBuildCockpitProfileDisablesPodsOnly,
     testActivateAndDeactivateWithExistingLocalConf,
+    testRepeatedActivateRestoresInitiallyAbsentLocalConf,
     testRepairAndRestoreStaleClusterRenderLocalConf,
     testActivateNoOpWhenWazeAbsent,
     testOverlayRendererFullviewMapHost,

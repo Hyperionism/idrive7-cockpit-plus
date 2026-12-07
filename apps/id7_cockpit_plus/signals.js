@@ -3056,7 +3056,7 @@ class SignalHub {
 
     isDemoActive() {
         const mode = (this.ctx.settings && this.ctx.settings.get('demo')) || 'auto';
-        if (mode === 'phev' || mode === 'ice') return true;
+        if (mode === 'phev' || mode === 'ice' || mode === 'charging') return true;
         if (mode === 'off') return false;
         // 'auto': stay demo until real car SOME/IP or UDS telemetry arrives
         return this.lastRealSignalT === 0 && !this.ipc.active;
