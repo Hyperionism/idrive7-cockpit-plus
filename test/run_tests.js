@@ -4097,6 +4097,75 @@ function inBox(x, y, box) {
         rClean.close();
     });
 
+    await test('TPMS absolute pressure thresholds work without a valid target and retain relative target alerts', () => {
+        const alertAt = (pressureBar, targetBar) => detectAnomaly({
+            tpms: { FL: { pressureBar, targetBar } },
+        }, { pressUnit: 'bar' }, {}, 10000);
+        for (const target of [undefined, null, NaN, 0, 6.6, 1.6]) {
+            for (const pressure of [1.71, 1.6, 1.5]) {
+                assert.strictEqual(alertAt(pressure, target).severity, 'amber', 'low absolute pressure must warn even without a usable target deficit');
+            }
+            for (const pressure of [1.49, 1.45, 1.4]) {
+                assert.strictEqual(alertAt(pressure, target).severity, 'red', 'critical absolute pressure must not be gated on a relative deficit');
+            }
+        }
+        assert.strictEqual(alertAt(1.72), null, 'absolute low-pressure threshold is exclusive');
+        assert.strictEqual(alertAt(2.1, 2.4).severity, 'amber', 'retain target-relative low-pressure detection');
+        assert.strictEqual(alertAt(1.9, 2.5).severity, 'red', 'retain target-relative critical-pressure detection');
+        assert.strictEqual(alertAt(2.4, 2.4), null);
+        for (const pressure of [-1, 0, 0.2, 6.6, NaN, Infinity]) {
+            assert.strictEqual(alertAt(pressure), null, 'invalid pressure must not create an alert');
+        }
+    });
+
+    await test('Critical TPMS temperature takes priority over amber alerts on any wheel', () => {
+        const amberPressure = { pressureBar: 2.1, targetBar: 2.4, tempC: 25 };
+        const criticalTemp = { pressureBar: 2.4, targetBar: 2.4, tempC: 100 };
+        const amberTemp = { pressureBar: 2.4, targetBar: 2.4, tempC: 90 };
+        const criticalPressure = { pressureBar: 1.4, targetBar: 2.4, tempC: 25 };
+        const evaluate = (tpms) => detectAnomaly({ tpms }, { pressUnit: 'bar' }, {}, 10000);
+        for (const corner of ['FL', 'FR', 'RL', 'RR']) {
+            const tpms = { FL: amberPressure, FR: amberTemp, RL: amberPressure, RR: amberTemp };
+            tpms[corner] = criticalTemp;
+            const alert = evaluate(tpms);
+            assert.strictEqual(alert.severity, 'red');
+            assert.strictEqual(alert.id, 'tpms_temp');
+            assert.strictEqual(alert.corner, corner);
+        }
+        const sameWheel = evaluate({ FL: Object.assign({}, amberPressure, { tempC: 100 }) });
+        assert.strictEqual(sameWheel.id, 'tpms_temp', 'same-wheel critical heat must override amber pressure');
+        const pressureWins = evaluate({ FL: criticalPressure, RR: amberTemp });
+        assert.strictEqual(pressureWins.id, 'tpms');
+        assert.strictEqual(pressureWins.severity, 'red', 'amber temperature must not replace critical pressure');
+        const pressurePromotes = evaluate({ FL: amberTemp, RR: criticalPressure });
+        assert.strictEqual(pressurePromotes.id, 'tpms');
+        assert.strictEqual(pressurePromotes.severity, 'red');
+    });
+
+    await test('Explicit charging demo overrides real telemetry and IPC like the other demo modes', () => {
+        const values = { demo: 'auto', vehicle: 'phev' };
+        const hub = new SignalHub({
+            settings: { values, get: (key) => values[key] },
+            log: { info() {}, warn() {} },
+        });
+        assert.strictEqual(hub.isDemoActive(), true, 'auto demo is active before any vehicle signals');
+        hub.lastRealSignalT = 1000;
+        hub.ipc.active = true;
+        assert.strictEqual(hub.isDemoActive(), false, 'auto mode yields to real signals');
+        for (const mode of ['phev', 'ice', 'charging']) {
+            values.demo = mode;
+            assert.strictEqual(hub.isDemoActive(), true, 'explicit demo must override real signals: ' + mode);
+        }
+        const snapshot = hub.snapshot(10000);
+        assert.strictEqual(snapshot.demo, true);
+        assert.strictEqual(snapshot.charging.active, true, 'charging choice must actually produce charging telemetry');
+        assert.strictEqual(snapshot.ipcActive, false, 'real IPC must not leak into the demo snapshot');
+        values.demo = 'off';
+        hub.lastRealSignalT = 0;
+        hub.ipc.active = false;
+        assert.strictEqual(hub.isDemoActive(), false, 'off must stay off even without real signals');
+    });
+
     console.log('\nAll ' + passed + ' tests passed.');
     process.exit(0);
 })().catch((err) => {

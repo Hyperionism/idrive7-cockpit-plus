@@ -356,14 +356,14 @@ function activate(opts) {
 
   var hadLocalConf = fs.existsSync(localConfPath);
   if (!fs.existsSync(statePath)) {
+    if (hadLocalConf && !fs.existsSync(backupPath)) {
+      fs.writeFileSync(backupPath, fs.readFileSync(localConfPath, 'utf8'), 'utf8');
+    }
     fs.writeFileSync(statePath, JSON.stringify({
       hadLocalConf: hadLocalConf,
       profilePath: profilePath,
       sourceProfile: src.path
     }, null, 2) + '\n', 'utf8');
-  }
-  if (hadLocalConf && !fs.existsSync(backupPath)) {
-    fs.writeFileSync(backupPath, fs.readFileSync(localConfPath, 'utf8'), 'utf8');
   }
 
   var localText = hadLocalConf
@@ -416,12 +416,14 @@ function deactivate(opts) {
   }
 
   var wocChanged = Boolean(featRes.restored);
-  if (fs.existsSync(backupPath)) {
-    fs.writeFileSync(localConfPath, fs.readFileSync(backupPath, 'utf8'), 'utf8');
+  if (state && state.hadLocalConf === false) {
+    // Older repeated activations may have backed up our generated config.
+    safeUnlink(localConfPath);
     safeUnlink(backupPath);
     wocChanged = true;
-  } else if (state && state.hadLocalConf === false) {
-    safeUnlink(localConfPath);
+  } else if (fs.existsSync(backupPath)) {
+    fs.writeFileSync(localConfPath, fs.readFileSync(backupPath, 'utf8'), 'utf8');
+    safeUnlink(backupPath);
     wocChanged = true;
   } else if (fs.existsSync(localConfPath) && fs.existsSync(statePath)) {
     var cleaned = stripManagedKeys(fs.readFileSync(localConfPath, 'utf8')).trim();

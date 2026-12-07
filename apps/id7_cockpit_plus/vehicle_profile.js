@@ -48,8 +48,8 @@ function detectAnomaly(telemetry, units, state, nowMs) {
             const tempC = item.tempC;
             if (typeof p === 'number' && isFinite(p) && p > 0.2 && p <= 6.5) {
                 const hasTarget = typeof target === 'number' && isFinite(target) && target > 0.5 && target <= 6.5;
-                const deficit = hasTarget ? (target - p) : (p < 1.72 ? 1.72 - p : 0);
-                if (deficit >= 0.28) {
+                const deficit = hasTarget ? (target - p) : 0;
+                if (deficit >= 0.28 || p < 1.72) {
                     const sev = (deficit >= 0.50 || p < 1.50) ? 'red' : 'amber';
                     if (!worstTpms || (sev === 'red' && worstTpms.severity !== 'red')) {
                         const tgtTxt = hasTarget ? (' (Target ' + fmtPressSpaced(target) + ')') : '';
@@ -67,20 +67,22 @@ function detectAnomaly(telemetry, units, state, nowMs) {
                     }
                 }
             }
-            if (!worstTpms && typeof tempC === 'number' && isFinite(tempC) && tempC >= 85) {
+            if (typeof tempC === 'number' && isFinite(tempC) && tempC >= 85) {
                 const hotCrit = tempC >= 98;
                 const maxTxt = (units && units.tempUnit === 'F') ? '185\u00B0F' : '85\u00B0C';
-                worstTpms = {
-                    id: 'tpms_temp',
-                    severity: hotCrit ? 'red' : 'amber',
-                    corner: c,
-                    label: c + ' ' + fmtTemp(tempC),
-                    hudText: hotCrit ? 'Tire Temp Critical' : 'Tire Temp High',
-                    title: hotCrit ? 'TIRE TEMP CRITICAL' : 'TIRE TEMP HIGH',
-                    heroVal: fmtTemp(tempC),
-                    detail: cornerName[c] + ': ' + fmtTemp(tempC) + ' (Limit ' + maxTxt + ')',
-                    advice: 'Reduce speed & let tire cool',
-                };
+                if (!worstTpms || (hotCrit && worstTpms.severity !== 'red')) {
+                    worstTpms = {
+                        id: 'tpms_temp',
+                        severity: hotCrit ? 'red' : 'amber',
+                        corner: c,
+                        label: c + ' ' + fmtTemp(tempC),
+                        hudText: hotCrit ? 'Tire Temp Critical' : 'Tire Temp High',
+                        title: hotCrit ? 'TIRE TEMP CRITICAL' : 'TIRE TEMP HIGH',
+                        heroVal: fmtTemp(tempC),
+                        detail: cornerName[c] + ': ' + fmtTemp(tempC) + ' (Limit ' + maxTxt + ')',
+                        advice: 'Reduce speed & let tire cool',
+                    };
+                }
             }
         }
         if (worstTpms) return worstTpms;
