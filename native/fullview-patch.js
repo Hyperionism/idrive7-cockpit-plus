@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * Applies deterministic FullView (1632x720) & Cockpit+ ecosystem patches to pinned
- * upstream open-source trees (`robertnisipeanu/idrive-apps` & `robertnisipeanu/mgu-store`)
+ * upstream open-source trees (`robertnisipeanu/idrive-apps`)
  * during cloud CI/Release builds so the repository stays compact (<100 files) while
  * compiling authentic GPL-3.0 / MPL-2.0 native MGU binaries.
  *
  * Usage:
- *   node native/fullview-patch.js --idrive-apps <dir> [--mgu-store <dir>]
+ *   node native/fullview-patch.js --idrive-apps <dir>
  */
 'use strict';
 
@@ -15,13 +15,10 @@ const path = require('path');
 
 const UPSTREAM_PINS = {
   idriveAppsRepo: 'robertnisipeanu/idrive-apps',
-  idriveAppsCommit: '9da968c8644ef4f6bcce174b0836f9f24d8db7fb',
-  mguStoreRepo: 'robertnisipeanu/mgu-store',
-  mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
-  clusterRenderVersion: '2.9.9',
-  wazeOnClusterVersion: '2.9.7',
-  robertnWazeAppVersion: '0.6.17',
-  mguRenderVersion: '0.6.26'
+  idriveAppsCommit: '115018dc7125637cb7fa9edf005df454716afea9',
+  clusterRenderVersion: '2.9.11',
+  wazeOnClusterVersion: '2.9.8',
+  robertnWazeAppVersion: '0.7.1'
 };
 
 function replaceExactOrThrow(text, target, replacement, label) {
@@ -374,7 +371,7 @@ function patchHostVideoMask(crDir) {
         '{',
         '    const Rect r = drawn_params().rect;',
         '    const float size[2] = {(float)p_.w, (float)p_.h}, zero = 0.0f;',
-        '    const bool masked = edge_.has_mask() && mask_fx_[0] && mask_fx_[1];',
+        '    const bool masked = edge_.has_mask() && mask_fx_[1] && (p_.always_packed || mask_fx_[0]);',
         '    block_quad_ = g->quad(masked ? mask_fx_[1] : block_effect_, r);',
         '    bool ok = block_quad_ && g->turn(block_quad_, drawn_params().turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&',
         '              g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&',
@@ -384,18 +381,22 @@ function patchHostVideoMask(crDir) {
         '        const float mask_sz[2] = {(float)r.w, (float)r.h};',
         '        ok = g->uniform(block_quad_, "u_mask", mask, 4) && g->uniform(block_quad_, "u_mask_sz", mask_sz, 2);',
         '    }',
+        '    if (p_.always_packed)',
+        '        masked_quads_ = ok && masked;',
         '    return ok;',
         '}',
         '',
         'void VideoLayer::set_mask()',
         '{',
-        '    if (!g_ || !atlas_quad_ || !masked_quads_)',
+        '    if (!g_ || (!atlas_quad_ && !block_quad_) || !masked_quads_)',
         '        return;',
         '    const Rect r = drawn_params().rect;',
         '    const float mask[4] = {(float)edge_.mask_mode, (float)edge_.mask_feather, (float)r.x, (float)r.y};',
         '    const float mask_sz[2] = {(float)r.w, (float)r.h};',
-        '    g_->uniform(atlas_quad_, "u_mask", mask, 4);',
-        '    g_->uniform(atlas_quad_, "u_mask_sz", mask_sz, 2);',
+        '    if (atlas_quad_) {',
+        '        g_->uniform(atlas_quad_, "u_mask", mask, 4);',
+        '        g_->uniform(atlas_quad_, "u_mask_sz", mask_sz, 2);',
+        '    }',
         '    if (block_quad_) {',
         '        g_->uniform(block_quad_, "u_mask", mask, 4);',
         '        g_->uniform(block_quad_, "u_mask_sz", mask_sz, 2);',
@@ -420,16 +421,19 @@ function patchHostVideoMask(crDir) {
         '    mask_fx_[0] = mask_atlas;',
         '    mask_fx_[1] = mask_block;',
         '    if (g_) {',
-        '        const bool want_mask = edge_.has_mask() && mask_fx_[0] && (!p_.pan_blocks || mask_fx_[1]);',
-        '        if (want_mask != masked_quads_ && atlas_quad_) {',
-        '            g_->drop_quad(atlas_quad_);',
-        '            atlas_quad_ = 0;',
+        '        const bool want_mask = edge_.has_mask() && (p_.always_packed ? (mask_fx_[1] != 0) : (mask_fx_[0] != 0 && (!p_.pan_blocks || mask_fx_[1] != 0)));',
+        '        if (want_mask != masked_quads_ && (atlas_quad_ || block_quad_)) {',
+        '            if (atlas_quad_) {',
+        '                g_->drop_quad(atlas_quad_);',
+        '                atlas_quad_ = 0;',
+        '            }',
         '            if (block_quad_) {',
         '                g_->drop_quad(block_quad_);',
         '                block_quad_ = 0;',
         '            }',
-        '            make_atlas_quads(g_);',
-        '            if (p_.pan_blocks && block_buf_[0]) {',
+        '            if (!p_.always_packed && atlas_buf_)',
+        '                make_atlas_quads(g_);',
+        '            if ((p_.always_packed || p_.pan_blocks) && block_buf_[0]) {',
         '                make_block_quads(g_);',
         '                if (block_quad_ && block_bank_)',
         '                    g_->texture(block_quad_, "u_image", block_buf_[block_bank_]);',
@@ -581,12 +585,12 @@ function patchCarplayPhysicalSize(wocDir) {
   if (cp.indexOf('COCKPIT_PROPORTIONAL_MM') === -1) {
     cp = replaceExactOrThrow(
       cp,
-      '    var g = { w: w, h: h, mmw: RES_DEFAULT.mmw, mmh: RES_DEFAULT.mmh, safew: x1 - x0, safeh: y1 - y0, safex: x0, safey: y0 };',
+      '    var g = { w: w, h: h, mmw: RES_DEFAULT.mmw, mmh: RES_DEFAULT.mmh, safew: d.safew, safeh: d.safeh, safex: d.safex, safey: d.safey };',
       [
         '    /* COCKPIT_PROPORTIONAL_MM: keep ~200 PPI at 1632x720 (207x92mm) so iOS stays on @2x instead of @3x */',
         '    var mmw = (w === 1632 && h === 720) ? 207 : RES_DEFAULT.mmw;',
         '    var mmh = (w === 1632 && h === 720) ? 92 : RES_DEFAULT.mmh;',
-        '    var g = { w: w, h: h, mmw: mmw, mmh: mmh, safew: x1 - x0, safeh: y1 - y0, safex: x0, safey: y0 };'
+        '    var g = { w: w, h: h, mmw: mmw, mmh: mmh, safew: d.safew, safeh: d.safeh, safex: d.safex, safey: d.safey };'
       ].join('\n'),
       'patch/carplay_patch.js resFor'
     );
@@ -610,13 +614,12 @@ function patchNativeMapZoom(wocDir) {
     if (mfh.indexOf('COCKPIT_NATIVE_MAP_ZOOM') === -1) {
       mfh = replaceExactOrThrow(
         mfh,
-        '    const char *unpacked_why_ = nullptr;   /* why always_packed did not apply, as last logged */\n};',
+        '    const char *unpacked_why_ = nullptr;   /* why always_packed did not apply, as last logged */',
         [
           '    const char *unpacked_why_ = nullptr;   /* why always_packed did not apply, as last logged */',
           '    /* COCKPIT_NATIVE_MAP_ZOOM */',
           '    uint32_t native_zoom_pct_ = 140;',
-          '    int64_t last_zoom_check_ms_ = 0;',
-          '};'
+          '    int64_t last_zoom_check_ms_ = 0;'
         ].join('\n'),
         'waze-on-cluster/src/map_feed.h'
       );
@@ -752,7 +755,7 @@ function patchIdriveApps(rootDir) {
   if (patchd.indexOf('COCKPIT_FULLVIEW_RES') === -1) {
     patchd = replaceExactOrThrow(
       patchd,
-      'function planArgs(panel, mode, unproven) {',
+      'function planArgs(panel, mode) {',
       [
         'function cockpitFullviewResArgs() {',
         '    try {',
@@ -781,21 +784,22 @@ function patchIdriveApps(rootDir) {
         '        out[si + 1] === \'840x570+396+40\' ||',
         '        out[si + 1] === \'690x490+380+110\' ||',
         '        out[si + 1] === \'504x368+286+72\' ||',
-        '        out[si + 1] === \'8x368+534+72\'',
+        '        out[si + 1] === \'8x368+534+72\' ||',
+        '        out[si + 1] === \'12x552+801+108\'',
         '    )) {',
         '        out[si + 1] = \'560x500+536+110\';',
         '    }',
         '    return out;',
         '}',
         '/* COCKPIT_FULLVIEW_RES */',
-        'function planArgs(panel, mode, unproven) {'
+        'function planArgs(panel, mode) {'
       ].join('\n'),
       'patch/patchd.js'
     );
     patchd = replaceExactOrThrow(
       patchd,
-      "    var args = ['--panel', panel, '--coding', CODING].concat(unproven ? ['--unproven'] : []);",
-      "    var args = ['--panel', panel, '--coding', CODING].concat(unproven ? ['--unproven'] : []).concat(panel === 'high' ? cockpitFullviewResArgs() : []);",
+      "    var args = ['--panel', panel];",
+      "    var args = ['--panel', panel].concat(panel === 'high' ? cockpitFullviewResArgs() : []);",
       'patch/patchd.js args'
     );
     if (patchd.indexOf('var keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? rec.args : null;') !== -1) {
@@ -807,35 +811,6 @@ function patchIdriveApps(rootDir) {
       );
     }
     fs.writeFileSync(patchdPath, patchd, 'utf8');
-  }
-
-  // 4b. Patch carplay_locate.js so ShowUI requests pure map-only mode (maps:/car/instrumentcluster/map, itemType 1)
-  // on the head unit when tex_size = 1632x720, suppressing Apple Maps' duplicate grey turn card & ETA pill
-  // while leaving host unit tests (where /var/opt/waze-on-cluster is absent) on stock ?showETA=yes.
-  const locatePath = path.join(wocDir, 'patch', 'carplay_locate.js');
-  if (fs.existsSync(locatePath)) {
-    let loc = fs.readFileSync(locatePath, 'utf8');
-    if (loc.indexOf('COCKPIT_MAP_ONLY_SHOWUI') === -1) {
-      loc = replaceExactOrThrow(
-        loc,
-        "var SHOWUI_URL = ALT_URL + '?showETA=yes';",
-        [
-          'var COCKPIT_MAP_ONLY_SHOWUI = (function () {',
-          '    try {',
-          "        var _fs = require('fs');",
-          "        var cf = _fs.existsSync('/var/opt/waze-on-cluster/current/waze-on-cluster.conf')",
-          "            ? '/var/opt/waze-on-cluster/current/waze-on-cluster.conf'",
-          "            : '/var/opt/waze-on-cluster/waze-on-cluster.conf';",
-          "        return _fs.existsSync(cf) && /^\\s*tex_size\\s*=\\s*1632x720\\b/m.test(_fs.readFileSync(cf, 'utf8'));",
-          '    } catch (e) { return false; }',
-          '})();',
-          '/* COCKPIT_MAP_ONLY_SHOWUI */',
-          "var SHOWUI_URL = COCKPIT_MAP_ONLY_SHOWUI ? (ALT_URL + '/map') : (ALT_URL + '?showETA=yes');"
-        ].join('\n'),
-        'patch/carplay_locate.js'
-      );
-      fs.writeFileSync(locatePath, loc, 'utf8');
-    }
   }
 
   // 5. Bump waze-on-cluster SemVer (> 2.0.29 forks), ensure uninstallable & align app release/UI
@@ -864,8 +839,8 @@ function patchIdriveApps(rootDir) {
     if (wocCtrl.indexOf("'1632x720'") === -1) {
       wocCtrl = replaceExactOrThrow(
         wocCtrl,
-        "(ps.res && ps.res !== SIZE) || (ps.safe && ps.safe !== SAFE) || ps.mapurl === 'no-eta'",
-        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.safe !== SAFE && ps.safe !== '560x500+536+110') || ps.mapurl === 'no-eta'",
+        "(ps.res && ps.res !== SIZE) || ps.safe || ps.mapurl === 'outdated'",
+        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.safe !== '560x500+536+110') || ps.mapurl === 'outdated'",
         'apps/robertn_waze_cluster/src/waze_cluster_control.js'
       );
       fs.writeFileSync(wocCtrlPath, wocCtrl, 'utf8');
@@ -890,33 +865,23 @@ function patchIdriveApps(rootDir) {
   };
 }
 
-function patchMguStore(rootDir) {
-  const mrCompPath = path.join(rootDir, 'native', 'mgu-render', 'component.json');
-  const mrComp = JSON.parse(fs.readFileSync(mrCompPath, 'utf8'));
-  if (!mrComp.mguHmi) mrComp.mguHmi = ['ID7', 'ID8'];
-  mrComp.version = mrComp.version || UPSTREAM_PINS.mguRenderVersion;
-  fs.writeFileSync(mrCompPath, JSON.stringify(mrComp, null, 2) + '\n', 'utf8');
-  return { mguRenderVersion: mrComp.version };
-}
-
 function parseCli(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--idrive-apps' && argv[i + 1]) out.idriveApps = argv[++i];
-    else if (argv[i] === '--mgu-store' && argv[i + 1]) out.mguStore = argv[++i];
   }
   return out;
 }
 
 if (require.main === module) {
   const opts = parseCli(process.argv.slice(2));
-  if (!opts.idriveApps && !opts.mguStore) {
-    process.stderr.write('Usage: node native/fullview-patch.js --idrive-apps <dir> [--mgu-store <dir>]\n');
+  if (!opts.idriveApps) {
+    process.stderr.write('Usage: node native/fullview-patch.js --idrive-apps <dir>\n');
     process.exit(2);
   }
-  const summary = {};
-  if (opts.idriveApps) summary.idriveApps = patchIdriveApps(path.resolve(opts.idriveApps));
-  if (opts.mguStore) summary.mguStore = patchMguStore(path.resolve(opts.mguStore));
+  const summary = {
+    idriveApps: patchIdriveApps(path.resolve(opts.idriveApps))
+  };
   console.log('[fullview-patch]', JSON.stringify(summary));
 }
 
@@ -925,6 +890,5 @@ module.exports = {
   patchMapGeometry,
   patchHostVideoMask,
   patchNativeMapZoom,
-  patchIdriveApps,
-  patchMguStore
+  patchIdriveApps
 };
