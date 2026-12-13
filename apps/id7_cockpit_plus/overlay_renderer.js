@@ -1180,7 +1180,10 @@ class OverlayRenderer {
             ? 'native'
             : ((mode === 'center_panel' || mode === 'center') ? 'center_panel' : 'fullview_dials');
         this.userMapMode = cleanMode;
-        const canShaderHost = Boolean(panelAllowed) && (!this.ready || this.crHostMask);
+        // ClusterRender replays queued hosts before emitting ready. A host
+        // queued before hello would cover the dials without a shader mask.
+        const canShaderHost = Boolean(panelAllowed) &&
+            (!this.cr || (this.ready && this.crHostLayers && this.crHostMask));
         let effectiveMode = 'native';
         let maskModeNum = 0;
         if (canShaderHost && cleanMode === 'fullview_dials') {
@@ -1398,6 +1401,8 @@ class OverlayRenderer {
             }
         });
         cr.on('disconnected', () => {
+            // Forget the previous peer's host before reconnect negotiates capabilities.
+            if (typeof cr.unhost === 'function') cr.unhost('map');
             this.ready = false;
             this.connected = false;
             this.crHostLayers = false;
