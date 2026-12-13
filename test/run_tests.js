@@ -3472,7 +3472,11 @@ function inBox(x, y, box) {
         fs.writeFileSync(crStatFile, '');
         const r1 = new OverlayRenderer({ ClusterRender: env1.MockCR, confDir, crStatusPath: crStatFile, wazeStatusPath: wazeFile, allowPanel: true });
         r1.connect();
+        // A render tick can precede the asynchronous hello. The client replays
+        // any queued layer hosts before the renderer sees its ready event.
+        r1.render(model, { enabled: true }, 900);
         await wait(50);
+        assert(!env1.ops.some((o) => o.op === 'host'), 'must not replay an unmasked rectangle at hello');
 
         // 1a. Default fullview_dials -> hosts 1632x540 (y=76..616) with mask_mode=1, mask_feather=52, ZERO effect layers, speed ON (auto)
         r1.render(model, { enabled: true }, 1000);
@@ -3585,6 +3589,13 @@ function inBox(x, y, box) {
         assert.strictEqual(r1.lastSummary.hostModeActive, 'native');
         assert(env1.ops.some((o) => o.op === 'unhost' && o.target === 'map'), 'disabling must call unhost("map")');
 
+        // A new peer may lack mask support. Drop the old host even if no
+        // render tick occurs between disconnect and the next hello.
+        r1.render(drivingModel, { enabled: true, mapHostMode: 'fullview_dials' }, 4000);
+        assert(r1.cr.layerHosts.has('map'));
+        r1.cr.ready = false;
+        r1.cr.emit('disconnected');
+        assert(!r1.cr.layerHosts.has('map'), 'disconnect must clear the replayable FullView host');
         r1.close();
         env1.closeServer();
 
@@ -3592,6 +3603,7 @@ function inBox(x, y, box) {
         const env2 = makeMockCR({ host_layers: 1, host_mask: 0, render_state: 1 });
         const r2 = new OverlayRenderer({ ClusterRender: env2.MockCR, confDir, wazeStatusPath: wazeFile, allowPanel: true });
         r2.connect();
+        r2.render(model, { enabled: true, mapHostMode: 'fullview_dials' }, 2900);
         await wait(50);
         r2.render(model, { enabled: true, mapHostMode: 'fullview_dials' }, 3000);
         await wait(50);
