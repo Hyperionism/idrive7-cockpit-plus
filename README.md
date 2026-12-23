@@ -147,8 +147,12 @@ npm run bench
 
 ---
 
-## Credits & License
+## 致谢与许可声明
 
-- Built upon [`chyiz/idrive7-cluster-plus`](https://github.com/chyiz/idrive7-cluster-plus), [`cauliflowermossgrape/idrive7-apps`](https://github.com/cauliflowermossgrape/idrive7-apps), and [`robertnisipeanu/idrive-apps`](https://github.com/robertnisipeanu/idrive-apps).
-- `id7_cockpit_plus`, `waze-on-cluster`, `robertn_waze_cluster`: **GPL-3.0-only / GPL-3.0-or-later**
-- `cluster-render` client/protocol/kit: **MPL-2.0**; service: **GPL-3.0-or-later**
+- **测试车友致谢**：特别感谢 **Joker** 以及所有参与实车路测、日志采集、截图提供与问题反馈的车友。大量仪表布局微调、视觉识别边界修正、双手机通话恢复和车型兼容性改进均源于各位的真实使用数据。
+- **作者与官方仓库**：Copyright (C) 2026 **Hyperionism（国境线）** — [`Hyperionism/idrive7-cockpit-plus`](https://github.com/Hyperionism/idrive7-cockpit-plus)
+- **开源协议**：
+  - `id7_cockpit_plus`、`waze-on-cluster`、`robertn_waze_cluster`：**GPL-3.0-only / GPL-3.0-or-later**（详见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)）。
+  - `cluster-render` 客户端/协议/工具包：**MPL-2.0**；服务端：**GPL-3.0-or-later**。
+- **署名与声明要求（GPL-3.0 Section 7(b)(c)(e) 与 Section 5(d)）**：任何再分发、商业安装或修改版本，均须保留作者署名（`Hyperionism / 国境线`）、`LICENSE` / `NOTICE` 文件及车机内「支持项目与关于」页面的法定声明，明确标注修改内容，并按 GPL-3.0 Section 6 提供或承诺提供完整对应源码。
+- **上游致谢**：基于 [`chyiz/idrive7-cluster-plus`](https://github.com/chyiz/idrive7-cluster-plus)、[`cauliflowermossgrape/idrive7-apps`](https://github.com/cauliflowermossgrape/idrive7-apps) 与 [`robertnisipeanu/idrive-apps`](https://github.com/robertnisipeanu/idrive-apps) 构建。字体与第三方库许可详见 [`NOTICE`](NOTICE)。
