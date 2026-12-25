@@ -6,12 +6,154 @@
  * Strict ES2017: no optional chaining, no ??.
  */
 
+const net = require('net');
 const zlib = require('zlib');
 let JpegMod = null;
 try { JpegMod = require('./jpeg_decoder'); } catch (e) { JpegMod = null; }
 
+const DEFAULT_COVER_SOCK = '/dev/shm/cockpit-vision/cover.sock';
+const COVER_REQ_MAGIC = 0x31525643;  // "CVR1" LE
+const COVER_RESP_MAGIC = 0x314F5643; // "CVO1" LE
+const COVER_REQ_HDR_BYTES = 16;
+const COVER_RESP_HDR_BYTES = 20;
+const COVER_MIN_SIDE = 16;
+const COVER_MAX_SIDE = 256;
+const COVER_NATIVE_BACKOFF_MS = 10000;
+const COVER_NATIVE_TIMEOUT_MS = 3000;
+let _nativeBackoffUntil = 0;
+
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_SIDE = 1600;
+const MAX_PNG_RAW_BYTES = 12 * 1024 * 1024;
+const JPEG_MAX_MEMORY_MB = 32;
+const PROBE_ZLIB_A = Buffer.from([0x78, 0x9c, 0x73, 0x04, 0x00, 0x00, 0x42, 0x00, 0x42]); // deflate('A')
+let _cachedInflateMode = null;
+
+function detectInflateMode(zmod) {
+    const zm = zmod || zlib;
+    if (zm === zlib && _cachedInflateMode !== null) return _cachedInflateMode;
+    const Z_FINISH = (zm.constants && zm.constants.Z_FINISH !== undefined) ? zm.constants.Z_FINISH : (zm.Z_FINISH || 4);
+    let mode = 'unsupported';
+    let inf = null;
+    try {
+        if (typeof zm.Inflate === 'function') {
+            inf = new zm.Inflate({ chunkSize: 256 });
+            const h = inf._handle || inf._binding;
+            if (h && typeof h.writeSync === 'function') {
+                let failed = false;
+                h.onerror = () => { failed = true; };
+                const outBuf = Buffer.allocUnsafe(16);
+                const res = h.writeSync(Z_FINISH, PROBE_ZLIB_A, 0, PROBE_ZLIB_A.length, outBuf, 0, outBuf.length);
+                if (!failed && outBuf[0] === 0x41) {
+                    const ws = inf._writeState;
+                    if (ws && ws.length >= 2 && ws[0] === 15 && ws[1] === 0) {
+                        mode = 'writeState_out_in';
+                    } else if (res && res.length >= 2 && res[0] === 0 && res[1] === 15) {
+                        mode = 'ret_in_out';
+                    } else if (res && res.length >= 2 && res[0] === 15 && res[1] === 0) {
+                        mode = 'ret_out_in';
+                    }
+                }
+            }
+        }
+    } catch (e) {
+        mode = 'unsupported';
+    } finally {
+        if (inf && typeof inf.close === 'function') {
+            try { inf.close(); } catch (e) { /* ignore */ }
+        }
+    }
+    if (mode === 'unsupported' && zm === zlib) {
+        const major = parseInt(String(process.versions && process.versions.node || '0').split('.')[0], 10) || 0;
+        if (major >= 15 && typeof zm.inflateSync === 'function') {
+            mode = 'inflateSync_bounded';
+        }
+    }
+    if (zm === zlib) _cachedInflateMode = mode;
+    return mode;
+}
+
+function inflateBoundedSync(buf, maxBytes, expectedBytes, zmod) {
+    if (!Buffer.isBuffer(buf) || !buf.length) return null;
+    const limit = (typeof maxBytes === 'number' && maxBytes > 0) ? Math.floor(maxBytes) : MAX_PNG_RAW_BYTES;
+    const zm = zmod || zlib;
+    const mode = detectInflateMode(zm);
+    if (mode === 'unsupported') return null;
+    if (mode === 'inflateSync_bounded') {
+        try {
+            const raw = zm.inflateSync(buf, { maxOutputLength: limit });
+            return (raw && raw.length <= limit) ? raw : null;
+        } catch (e) {
+            return null;
+        }
+    }
+    const Z_FINISH = (zm.constants && zm.constants.Z_FINISH !== undefined) ? zm.constants.Z_FINISH : (zm.Z_FINISH || 4);
+    let inf = null;
+    try {
+        inf = new zm.Inflate({ chunkSize: 16384 });
+        const h = inf._handle || inf._binding;
+        if (!h || typeof h.writeSync !== 'function') return null;
+        const ws = mode === 'writeState_out_in' ? inf._writeState : null;
+        let failed = false;
+        h.onerror = () => { failed = true; };
+
+        // Allocate +1 byte headroom (up to limit + 1) so an exact-at-limit stream finishes cleanly with availOut === 1,
+        // while any stream producing >= limit + 1 bytes trips total > limit and aborts immediately.
+        const maxCap = limit + 1;
+        const initCap = (typeof expectedBytes === 'number' && expectedBytes > 0 && expectedBytes <= limit)
+            ? (Math.floor(expectedBytes) + 1)
+            : Math.min(maxCap, Math.max(16384, buf.length * 4));
+        let out = Buffer.allocUnsafe(initCap);
+        let total = 0;
+        let inOff = 0;
+
+        while (!failed) {
+            if (total === out.length) {
+                if (out.length >= maxCap) return null;
+                const nextCap = Math.min(maxCap, Math.max(out.length + 16384, out.length * 2));
+                const grown = Buffer.allocUnsafe(nextCap);
+                out.copy(grown, 0, 0, total);
+                out = grown;
+            }
+            const dstLen = out.length - total;
+            const res = h.writeSync(Z_FINISH, buf, inOff, buf.length - inOff, out, total, dstLen);
+            if (failed) return null;
+
+            let availOut = 0;
+            let availIn = 0;
+            if (mode === 'writeState_out_in') {
+                availOut = ws[0];
+                availIn = ws[1];
+            } else if (mode === 'ret_in_out') {
+                if (!res || res.length < 2) return null;
+                availIn = res[0];
+                availOut = res[1];
+            } else {
+                if (!res || res.length < 2) return null;
+                availOut = res[0];
+                availIn = res[1];
+            }
+
+            const have = dstLen - availOut;
+            if (have < 0 || availIn > (buf.length - inOff)) return null;
+            total += have;
+            if (total > limit) return null;
+            const nextInOff = buf.length - availIn;
+            if (availIn === 0 && availOut > 0) {
+                return total === out.length ? out : out.slice(0, total);
+            }
+            if (have === 0 && nextInOff === inOff) return null;
+            inOff = nextInOff;
+        }
+        return null;
+    } catch (e) {
+        return null;
+    } finally {
+        if (inf && typeof inf.close === 'function') {
+            try { inf.close(); } catch (e) { /* ignore */ }
+        }
+    }
+}
 
 function isJpeg(buf) {
     return Boolean(Buffer.isBuffer(buf) && buf.length >= 4 && buf[0] === 0xFF && buf[1] === 0xD8);
@@ -66,6 +208,7 @@ function decodePng8(buf) {
     let w = 0, h = 0, depth = 0, colorType = 0, interlace = 0;
     let palette = null;
     const idat = [];
+    let idatTotalLen = 0;
     let off = 8;
     while (off + 8 <= buf.length) {
         const len = buf.readUInt32BE(off);
@@ -82,6 +225,8 @@ function decodePng8(buf) {
         } else if (type === 'PLTE') {
             palette = buf.slice(dataStart, dataEnd);
         } else if (type === 'IDAT') {
+            idatTotalLen += len;
+            if (idatTotalLen > MAX_BYTES) return null;
             idat.push(buf.slice(dataStart, dataEnd));
         } else if (type === 'IEND') {
             break;
@@ -92,14 +237,18 @@ function decodePng8(buf) {
     const ch = colorType === 6 ? 4 : (colorType === 2 ? 3 : (colorType === 4 ? 2 : (colorType === 0 || colorType === 3 ? 1 : 0)));
     if (!ch || (colorType === 3 && !palette)) return null;
 
-    let raw;
-    try { raw = zlib.inflateSync(Buffer.concat(idat)); } catch (e) { return null; }
     const rowBytes = w * ch;
-    if (raw.length < h * (1 + rowBytes)) return null;
+    const expectedRaw = h * (1 + rowBytes);
+    if (expectedRaw <= 0 || expectedRaw > MAX_PNG_RAW_BYTES) return null;
 
-    const recon = Buffer.allocUnsafe(h * rowBytes);
+    const raw = inflateBoundedSync(Buffer.concat(idat, idatTotalLen), expectedRaw, expectedRaw);
+    if (!raw || raw.length < expectedRaw) return null;
+
+    // In-place unfiltering: read offset y*(1+rowBytes)+1+i always leads write offset y*rowBytes+i by y+1 bytes.
+    const recon = raw.slice(0, h * rowBytes);
     for (let y = 0; y < h; y++) {
         const fType = raw[y * (1 + rowBytes)];
+        if (fType > 4) return null;
         const srcOff = y * (1 + rowBytes) + 1;
         const dstOff = y * rowBytes;
         const prevOff = (y - 1) * rowBytes;
@@ -149,11 +298,17 @@ function decodePng8(buf) {
     return { w, h, rgba: out };
 }
 
-function decodeJpeg(buf) {
+function decodeJpeg(buf, thumbEdge) {
     if (!JpegMod || !isJpeg(buf)) return null;
     try {
         const fn = JpegMod.decode || JpegMod;
-        const out = fn(buf, { useTArray: true, formatAsRGBA: true, tolerantDecoding: true });
+        const out = fn(buf, {
+            thumbEdge: thumbEdge,
+            useTArray: true,
+            formatAsRGBA: true,
+            tolerantDecoding: true,
+            maxMemoryUsageInMB: JPEG_MAX_MEMORY_MB,
+        });
         if (!out || !out.width || !out.height || !out.data) return null;
         const rgba = Buffer.isBuffer(out.data)
             ? out.data
@@ -165,11 +320,11 @@ function decodeJpeg(buf) {
     }
 }
 
-function decodeImage(buf) {
+function decodeImage(buf, thumbEdge) {
     if (!Buffer.isBuffer(buf) || buf.length < 16 || buf.length > MAX_BYTES) return null;
     const dim = imageSize(buf);
     if (!dim || dim.w > MAX_SIDE || dim.h > MAX_SIDE) return null;
-    return dim.kind === 'png' ? decodePng8(buf) : decodeJpeg(buf);
+    return dim.kind === 'png' ? decodePng8(buf) : decodeJpeg(buf, thumbEdge);
 }
 
 /**
@@ -226,10 +381,262 @@ function shrinkSquare(rgba, sw, sh, side) {
     return { w: side, h: side, d, accent: [ar, ag, ab] };
 }
 
-function decodeCoverThumb(buf, side) {
-    const img = decodeImage(buf);
-    if (!img) return null;
-    return shrinkSquare(img.rgba, img.w, img.h, side || 176);
+let coverProbe = null;
+function setCoverProbe(callback) { coverProbe = callback; }
+
+function decodeCoverThumb(buf, side, backendTag) {
+    const probe = coverProbe;
+    const start = probe ? Date.now() : 0;
+    const before = probe ? process.memoryUsage() : null;
+    const size = side || 176;
+    const img = decodeImage(buf, size * 2);
+    const thumb = img ? shrinkSquare(img.rgba, img.w, img.h, size) : null;
+    if (probe) {
+        const dim = Buffer.isBuffer(buf) && imageSize(buf);
+        const after = process.memoryUsage();
+        probe({ ms: Date.now() - start, format: dim && dim.kind, w: dim && dim.w, h: dim && dim.h,
+            backend: backendTag || 'js',
+            convertedKB: img ? Math.round(img.rgba.length / 1024) : 0,
+            rssBefore: Math.round(before.rss / 1048576), rssAfter: Math.round(after.rss / 1048576),
+            externalDeltaKB: Math.round(((after.external || 0) - (before.external || 0)) / 1024) });
+    }
+    return thumb;
+}
+
+function resetNativeCoverBackoff() {
+    _nativeBackoffUntil = 0;
+}
+
+function _makeCodedError(msg, code) {
+    const e = new Error(msg);
+    e.code = code;
+    return e;
+}
+
+function _decodeCoverNative(buf, size, opts, cb) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const sockPath = o.sockPath || DEFAULT_COVER_SOCK;
+    const timeoutMs = (typeof o.timeoutMs === 'number' && o.timeoutMs > 0) ? o.timeoutMs : COVER_NATIVE_TIMEOUT_MS;
+    const isCustomSock = Boolean(o.sockPath);
+    const maxAllowedBytes = COVER_RESP_HDR_BYTES + size * size * 4;
+    if (!isCustomSock && Date.now() < _nativeBackoffUntil) {
+        cb(_makeCodedError('backoff', 'BACKOFF'), null);
+        return () => {};
+    }
+    const hdr = Buffer.alloc(COVER_REQ_HDR_BYTES);
+    hdr.writeUInt32LE(COVER_REQ_MAGIC, 0);
+    hdr.writeUInt16LE(size, 4);
+    hdr.writeUInt16LE(0, 6);
+    hdr.writeUInt32LE(buf.length, 8);
+    hdr.writeUInt32LE(0, 12);
+
+    let done = false;
+    let sock = null;
+    let deadlineTimer = null;
+    const chunks = [];
+    let totalBytes = 0;
+    let expectedTotal = 0;
+    const finish = (err, thumb, meta) => {
+        if (done) return;
+        done = true;
+        if (deadlineTimer) {
+            clearTimeout(deadlineTimer);
+            deadlineTimer = null;
+        }
+        chunks.length = 0;
+        if (sock) {
+            const s = sock;
+            sock = null;
+            try {
+                s.removeAllListeners('data');
+                s.removeAllListeners('end');
+                s.removeAllListeners('timeout');
+                s.removeAllListeners('connect');
+                s.removeAllListeners('error');
+                s.on('error', () => { /* swallow late teardown errors */ });
+                s.destroy();
+            } catch (e) { /* ignore */ }
+        }
+        cb(err, thumb, meta);
+    };
+
+    const cancel = () => {
+        finish(_makeCodedError('cancelled', 'CANCELLED'), null);
+    };
+
+    deadlineTimer = setTimeout(() => {
+        finish(_makeCodedError('timeout', 'ETIMEDOUT'), null);
+    }, timeoutMs);
+    if (deadlineTimer && typeof deadlineTimer.unref === 'function') deadlineTimer.unref();
+
+    try {
+        sock = net.createConnection(sockPath);
+    } catch (e) {
+        if (!isCustomSock) _nativeBackoffUntil = Date.now() + COVER_NATIVE_BACKOFF_MS;
+        finish(e, null);
+        return cancel;
+    }
+    sock.setTimeout(timeoutMs);
+    sock.once('timeout', () => {
+        finish(_makeCodedError('timeout', 'ETIMEDOUT'), null);
+    });
+    sock.once('error', (err) => {
+        const code = err && err.code;
+        if (!isCustomSock && (code === 'ENOENT' || code === 'ECONNREFUSED' || code === 'EACCES' || code === 'ENOTSOCK')) {
+            _nativeBackoffUntil = Date.now() + COVER_NATIVE_BACKOFF_MS;
+        }
+        finish(err || new Error('sock_err'), null);
+    });
+    sock.once('connect', () => {
+        if (done || !sock) return;
+        try {
+            sock.write(hdr);
+            sock.end(buf);
+            if (typeof o.onSent === 'function') o.onSent();
+        } catch (e) {
+            finish(e, null);
+        }
+    });
+    sock.on('data', (chunk) => {
+        if (done || !chunk || !chunk.length) return;
+        totalBytes += chunk.length;
+        if (totalBytes > maxAllowedBytes) {
+            finish(_makeCodedError('resp_overflow', 'OVERFLOW'), null);
+            return;
+        }
+        chunks.push(chunk);
+        if (expectedTotal === 0 && totalBytes >= COVER_RESP_HDR_BYTES) {
+            const head = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, totalBytes);
+            if (head.readUInt32LE(0) !== COVER_RESP_MAGIC) {
+                finish(new Error('bad_magic'), null);
+                return;
+            }
+            const status = head.readUInt16LE(4);
+            const rgbaLen = head.readUInt32LE(16);
+            if (status !== 0 || rgbaLen !== size * size * 4) {
+                finish(new Error('decode_status_' + status), null);
+                return;
+            }
+            expectedTotal = COVER_RESP_HDR_BYTES + rgbaLen;
+        }
+        if (expectedTotal > 0 && totalBytes > expectedTotal) {
+            finish(_makeCodedError('resp_overflow', 'OVERFLOW'), null);
+            return;
+        }
+        if (expectedTotal > 0 && totalBytes === expectedTotal) {
+            const full = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, expectedTotal);
+            const outSide = full.readUInt16LE(6);
+            if (outSide !== size) {
+                finish(new Error('bad_side'), null);
+                return;
+            }
+            const accent = [full[8], full[9], full[10]];
+            const fmtCode = full[11];
+            const srcW = full.readUInt16LE(12);
+            const srcH = full.readUInt16LE(14);
+            const d = Buffer.allocUnsafe(size * size * 4);
+            full.copy(d, 0, COVER_RESP_HDR_BYTES, COVER_RESP_HDR_BYTES + size * size * 4);
+            finish(null, { w: size, h: size, d, accent }, {
+                format: fmtCode === 1 ? 'jpeg' : (fmtCode === 2 ? 'png' : null),
+                w: srcW || null,
+                h: srcH || null,
+            });
+        }
+    });
+    sock.once('end', () => {
+        if (!done) finish(new Error('truncated'), null);
+    });
+    return cancel;
+}
+
+function decodeCoverThumbAsync(buf, side, opts, cb) {
+    const callback = typeof opts === 'function' ? opts : cb;
+    const o = (opts && typeof opts === 'object') ? opts : {};
+    const size = side || 176;
+    const isCurrent = typeof o.isCurrent === 'function' ? o.isCurrent : null;
+    const handle = {
+        cancelled: false,
+        payloadSent: false,
+        _cancelNative: null,
+        cancel: () => {
+            if (handle.cancelled) return;
+            handle.cancelled = true;
+            if (typeof handle._cancelNative === 'function') {
+                const fn = handle._cancelNative;
+                handle._cancelNative = null;
+                fn();
+            }
+        },
+    };
+    if (typeof callback !== 'function') return handle;
+    const checkStale = () => handle.cancelled || (isCurrent !== null && !isCurrent());
+    if (checkStale()) {
+        callback(null, 'stale_gen');
+        return handle;
+    }
+    if (!Buffer.isBuffer(buf) || buf.length < 16 || buf.length > MAX_BYTES || size < COVER_MIN_SIDE || size > COVER_MAX_SIDE) {
+        callback(null, 'invalid');
+        return handle;
+    }
+    const dim = imageSize(buf);
+    if (!dim || dim.w > MAX_SIDE || dim.h > MAX_SIDE || (dim.kind !== 'jpeg' && dim.kind !== 'png')) {
+        callback(null, 'invalid');
+        return handle;
+    }
+    const probe = coverProbe;
+    const start = probe ? Date.now() : 0;
+    const before = probe ? process.memoryUsage() : null;
+    if (o.allowNative === false) {
+        if (checkStale()) {
+            callback(null, 'stale_gen');
+            return handle;
+        }
+        callback(decodeCoverThumb(buf, size, 'js'), 'js');
+        return handle;
+    }
+    const nativeOpts = {
+        sockPath: o.sockPath,
+        timeoutMs: o.timeoutMs,
+        onSent: () => {
+            handle.payloadSent = true;
+            if (typeof o.onSent === 'function') o.onSent();
+        },
+    };
+    let settled = false;
+    const cancelFn = _decodeCoverNative(buf, size, nativeOpts, (err, thumb, meta) => {
+        if (settled) return;
+        settled = true;
+        handle._cancelNative = null;
+        if (checkStale() || (err && err.code === 'CANCELLED')) {
+            callback(null, 'stale_gen');
+            return;
+        }
+        if (!err && thumb) {
+            if (probe) {
+                const after = process.memoryUsage();
+                probe({
+                    ms: Date.now() - start,
+                    format: (meta && meta.format) || dim.kind,
+                    w: (meta && meta.w) || dim.w,
+                    h: (meta && meta.h) || dim.h,
+                    backend: 'cpp',
+                    convertedKB: 0,
+                    rssBefore: Math.round(before.rss / 1048576),
+                    rssAfter: Math.round(after.rss / 1048576),
+                    externalDeltaKB: Math.round(((after.external || 0) - (before.external || 0)) / 1024),
+                });
+            }
+            callback(thumb, 'none');
+            return;
+        }
+        // Seamless fallback to pure-JS decoder ONLY for requests that are still current.
+        callback(decodeCoverThumb(buf, size, 'js_fallback'), 'js_fallback');
+    });
+    if (!settled) {
+        if (handle.cancelled && typeof cancelFn === 'function') cancelFn();
+        else handle._cancelNative = cancelFn;
+    }
+    return handle;
 }
 
 function smoothstep(e0, e1, x) {
@@ -491,12 +898,95 @@ function buildStockBackdrop(cover, cw, ch, opts) {
     return out;
 }
 
+/**
+ * Scales & masks a 3D junction RGBA image cleanly inside the calibrated 112-point
+ * KOMBI4 right-wing gauge face so it never bleeds over BMW's outer tach/power ticks.
+ */
+function buildWingJunctionImage(rgba, sw, sh, dstW, dstH, ox, oy) {
+    const out = new Uint8Array(dstW * dstH * 4);
+    if (!rgba || !sw || !sh || !dstW || !dstH) return out;
+    const g = DEFAULT_WING_GEOM;
+    const m = buildWingMaskMeta(g);
+    const originX = typeof ox === 'number' ? ox : 1244;
+    const originY = typeof oy === 'number' ? oy : 88;
+
+    // Fit junction image comfortably inside the main right-wing visual pocket
+    // (x: 1384..1762, y: 120..566 in cluster coordinates -> ~378x446)
+    const boxX0 = 1384 - originX;
+    const boxY0 = 116 - originY;
+    const boxW = 382;
+    const boxH = 468;
+
+    const scaleX = sw / boxW;
+    const scaleY = sh / boxH;
+
+    for (let y = 0; y < dstH; y++) {
+        const wy = originY + y;
+        if (wy < m.minY - 2 || wy > m.botY + 2) continue;
+        const outerX = pwl(g.outer, wy);
+        const innerX = pwl(g.inner, wy);
+        const botMask = smoothstep(m.botY + 1.5, m.botY - 2.5, wy);
+        if (botMask <= 0.002) continue;
+        const rowOff = y * dstW;
+
+        const syF = (y - boxY0) * scaleY;
+        const sy0 = Math.max(0, Math.min(sh - 1, Math.floor(syF)));
+        const sy1 = Math.min(sh - 1, sy0 + 1);
+        const fy = Math.max(0, Math.min(1, syF - sy0));
+
+        for (let x = 0; x < dstW; x++) {
+            const wx = originX + x;
+            if (wx > outerX + 1.5) continue;
+            const topY = evalWingTopY(g, m, wx);
+            if (wy < topY - 2.0) continue;
+            const topMask = smoothstep(topY - 1.5, topY + 2.5, wy);
+            const rightMask = smoothstep(outerX + 1.0, outerX - 3.0, wx);
+            const leftMask = evalWingLeftMask(g, m, wx, wy, innerX);
+            const mask = topMask * botMask * rightMask * leftMask;
+            if (mask <= 0.003) continue;
+
+            const sxF = (x - boxX0) * scaleX;
+            const sx0 = Math.max(0, Math.min(sw - 1, Math.floor(sxF)));
+            const sx1 = Math.min(sw - 1, sx0 + 1);
+            const fx = Math.max(0, Math.min(1, sxF - sx0));
+
+            const o00 = (sy0 * sw + sx0) * 4;
+            const o10 = (sy0 * sw + sx1) * 4;
+            const o01 = (sy1 * sw + sx0) * 4;
+            const o11 = (sy1 * sw + sx1) * 4;
+            const w00 = (1 - fx) * (1 - fy);
+            const w10 = fx * (1 - fy);
+            const w01 = (1 - fx) * fy;
+            const w11 = fx * fy;
+
+            const r = Math.round(rgba[o00] * w00 + rgba[o10] * w10 + rgba[o01] * w01 + rgba[o11] * w11);
+            const gg = Math.round(rgba[o00 + 1] * w00 + rgba[o10 + 1] * w10 + rgba[o01 + 1] * w01 + rgba[o11 + 1] * w11);
+            const b = Math.round(rgba[o00 + 2] * w00 + rgba[o10 + 2] * w10 + rgba[o01 + 2] * w01 + rgba[o11 + 2] * w11);
+
+            const oo = (rowOff + x) * 4;
+            out[oo] = r;
+            out[oo + 1] = gg;
+            out[oo + 2] = b;
+            out[oo + 3] = Math.min(255, Math.round(244 * mask));
+        }
+    }
+    return out;
+}
+
 module.exports = {
     MAX_BYTES,
     MAX_SIDE,
+    MAX_PNG_RAW_BYTES,
+    JPEG_MAX_MEMORY_MB,
+    inflateBoundedSync,
     imageSize,
     decodeImage,
     shrinkSquare,
     decodeCoverThumb,
+    decodeCoverThumbAsync,
+    resetNativeCoverBackoff,
+    DEFAULT_COVER_SOCK,
+    setCoverProbe,
     buildStockBackdrop,
+    buildWingJunctionImage,
 };
