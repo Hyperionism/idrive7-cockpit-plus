@@ -2,9 +2,10 @@
 
 This ports the side-camera feature from [auramap-idrive](https://github.com/daiyixiao/auramap-idrive/tree/9bf9db3e7a833444f50a39ccfbcd0f785f509ba4),
 without replacing Cockpit+'s map stack or changing its upstream pin. It is
-**off by default**. Enable **HUD side camera + BSM (experimental)** in the
-graphical or classic HUD menu after installing a build of this PR, including
-the rebuilt `waze-on-cluster` companion. An older companion with the same
+**on by default** for fresh installs and existing settings without this key.
+It can be disabled with **HUD side camera + BSM (experimental)** in the
+graphical or classic HUD menu; an explicitly saved off setting is retained.
+Install a build of this PR, including the rebuilt `waze-on-cluster` companion. An older companion with the same
 version number does not contain this feature: enabling the setting alone
 cannot retrofit the native receiver.
 

@@ -162,17 +162,35 @@ async function main() {
         await f.cam.shutdown(); assert.equal(stopped.length, 5);
         assert.equal(f.lease()[2], 0);
     });
-    await test('default-off controller does not request native services', async () => {
+    await test('explicitly disabled controller does not request native services', async () => {
         const f = fixture(); f.cam.ready = false; f.cam.update(false);
         f.cam.signals.proxy = () => { throw new Error('disabled must never set up'); };
         await f.cam.tick(); assert.equal(f.calls.length, 0);
     });
-    await test('manifest opt-in defaults, HUD menu and optional method permissions', () => {
+    await test('manifest default-on setting, HUD menu and optional method permissions', () => {
         const spec = JSON.parse(fs.readFileSync(require.resolve('../apps/id7_cockpit_plus/app.json')));
-        assert.equal(spec.settings.find((x) => x.key === 'hudSideCamera').default, false);
+        assert.equal(spec.settings.find((x) => x.key === 'hudSideCamera').default, true);
         assert(spec.screens.find((x) => x.name === 'HUD').settings.indexOf('hudSideCamera') !== -1);
         assert(spec.signals['de.bmw.infotainment.video.cameraproxy.CameraProxy']._methods.indexOf('clientAttach') !== -1);
         assert(spec.signals['de.bmw.infotainment.video.cameraproxy.ICAM2Proxy']._optional);
+    });
+    await test('runtime settings enable fresh installs and preserve an explicit opt-out', () => {
+        const spec = JSON.parse(fs.readFileSync(require.resolve('../apps/id7_cockpit_plus/app.json')));
+        const runtime = fs.readFileSync(require.resolve('../vendor/cauliflowermossgrape-idrive7-apps/kit/runtime/mgu.js'), 'utf8');
+        const settingsClass = runtime.slice(runtime.indexOf('class Settings {'), runtime.indexOf('/* ---------------- UI wrapper'));
+        function load(saved) {
+            const context = { path: require('path'), DATA_DIR: '/test', log: { warn() {} }, fs: {
+                readFileSync() { if (saved === undefined) throw new Error('ENOENT'); return JSON.stringify(saved); },
+                existsSync() { return saved !== undefined; }, writeFileSync() {}
+            } };
+            require('vm').runInNewContext(settingsClass + '; this.RuntimeSettings = Settings;', context);
+            return new context.RuntimeSettings(spec.settings);
+        }
+        assert.strictEqual(load().get('hudSideCamera'), true);
+        assert.strictEqual(load({ enabled: true }).get('hudSideCamera'), true);
+        assert.strictEqual(load({ hudSideCamera: false }).get('hudSideCamera'), false);
+        const enabled = load(); enabled.cycle('hudSideCamera');
+        assert.strictEqual(enabled.get('hudSideCamera'), false);
     });
     console.log(passed + ' side-camera tests passed');
 }

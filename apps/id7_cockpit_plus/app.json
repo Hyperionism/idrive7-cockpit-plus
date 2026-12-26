@@ -1044,7 +1044,7 @@
       "key": "hudSideCamera",
       "label": "HUD side camera + BSM (experimental)",
       "type": "bool",
-      "default": false
+      "default": true
     },
     {
       "key": "hudNavMode",
