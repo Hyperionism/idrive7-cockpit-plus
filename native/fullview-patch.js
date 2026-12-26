@@ -1791,6 +1791,7 @@ function patchIdriveApps(rootDir) {
   patchNativeMapZoom(wocDir);
   // 3b2. Zero-extra-decode dynamic HUD junction crop overlay via /dev/shm/cockpit-hud-junction
   patchHudJunctionOverlay(wocDir);
+  require('./hud-side-camera/patch')(wocDir);
   // 3c. Scale CarPlay physical mm proportionally with --res so 1632x720 stays at ~200 PPI (@2x, never @3x)
   patchCarplayPhysicalSize(wocDir);
 

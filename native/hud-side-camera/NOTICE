@@ -1,0 +1,20 @@
+HUD side camera port for ID7 Cockpit+
+
+Source: https://github.com/daiyixiao/auramap-idrive
+Commit: 9bf9db3e7a833444f50a39ccfbcd0f785f509ba4
+License: GNU GPL version 3 or later (see repository root LICENSE).
+Original native copyright (C) 2026 Robert Nisipeanu.
+
+frame.h extracts the adaptive luma LUT, half-mosaic planar Y/U/V crop,
+BSM pulsing border and rounded-corner processing from:
+  native/waze-on-cluster/src/map_feed.cpp (update_hud_side_cam).
+receiver.h adapts that function's AVB stream / Intel MSDK VPP configuration.
+patch.js adapts the multi-receiver name fix from avb_source.cpp.
+apps/id7_cockpit_plus/side_camera.js adapts camera ownership and signal
+decoding from apps/robertn_waze_cluster/src/cam_wake.js and
+native/waze-on-cluster/patch/bc_feed.js.
+
+The receiver, leased IPC and kit signal integration are new Cockpit+ glue.
+No auramap native binary or third-party camera daemon is bundled.
+Pinned upstream idrive-apps AVB/MSDK/renderer sources retain their existing
+GPL-3.0-or-later and MPL-2.0 headers; their licenses are unchanged.

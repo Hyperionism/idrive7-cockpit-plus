@@ -607,8 +607,24 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
     'utf8'
   );
 
+  fs.writeFileSync(path.join(wocDir, 'src', 'main.cpp'), [
+    '#include "video_producer.h"',
+    '    VideoProducer producer(vc);',
+    '        const size_t feed_fds_from = feed.poll_fds(&p);',
+    '        const int base_poll = (!active && feed.connected()) ? 1000 : 250;'
+  ].join('\n'));
+  fs.writeFileSync(path.join(wocDir, 'src', 'avb_source.cpp'),
+    '#include <cstdio>\nstd::snprintf(name, sizeof name, "woc.avb.%d", (int)getpid());\n');
   const { UPSTREAM_PINS: pins } = require(path.join(ROOT, 'native', 'fullview-patch.js'));
   const res = patchIdriveApps(idriveRoot);
+  const cameraMain = fs.readFileSync(path.join(wocDir, 'src', 'main.cpp'), 'utf8');
+  assert(cameraMain.includes('cockpit_cam::Receiver side_camera;'));
+  assert(cameraMain.includes('side_camera.active() ? 16'));
+  assert(cameraMain.includes('side_camera.poll_fds(&p)'));
+  assert(fs.readFileSync(path.join(wocDir, 'src', 'avb_source.cpp'), 'utf8').includes('cockpit_receiver_id'));
+  assert(fs.existsSync(path.join(wocDir, 'src', 'cockpit_side_camera_receiver.h')));
+  require('../native/hud-side-camera/patch')(wocDir);
+  assert.strictEqual(fs.readFileSync(path.join(wocDir, 'src', 'main.cpp'), 'utf8'), cameraMain, 'side camera patch must be idempotent');
   assert.strictEqual(res.clusterRenderVersion, pins.clusterRenderVersion);
   assert.strictEqual(res.wazeOnClusterVersion, pins.wazeOnClusterVersion);
   assert.strictEqual(res.robertnWazeAppVersion, '0.7.1');

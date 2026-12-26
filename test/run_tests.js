@@ -10354,6 +10354,34 @@ function inBox(x, y, box) {
         }
     });
 
+    await test('HUD side camera gates conflicting navigation only while native status is confirmed', () => {
+        const { OverlayRenderer } = require(path.join(APP_DIR, 'overlay_renderer'));
+        const r = new OverlayRenderer({ allowPanel: false, allowHud: true });
+        const model = {
+            telemetry: { speedKmh: 40, stage: 'D', hudNav: {
+                show: { turn: 'left', distanceM: 120, road: 'Test road' },
+                routeActive: true, wocHudShowing: false, junctionTrigger: true,
+            } },
+            units: { speedUnit: 'km/h', tempUnit: 'C', distUnit: 'km', pressUnit: 'bar', system: 'metric' },
+            profile: { vehicleType: 'ICE', isEv: false, isPhev: false, isBev: false, mode: 'ice', engineOn: true },
+            efficiency: {},
+        };
+        const s = { enabled: true, displayTarget: 'hud', hudNavMode: 'own_nav_minimap', hudJunctionMode: 'carplay_only' };
+        r.render(model, s, 1000);
+        assert(r.lastSummary.showOwnHudNav);
+        const vitalsBefore = r.lastSummary.showHudMain;
+        model.hudSideCameraActive = true;
+        r.render(model, s, 1200);
+        assert.strictEqual(r.lastSummary.sideCameraActive, true);
+        assert.strictEqual(r.lastSummary.showOwnHudNav, false);
+        assert.strictEqual(r.layers.hud_junction && r.layers.hud_junction.visible || false, false);
+        assert.strictEqual(r.lastSummary.showHudMain, vitalsBefore, 'camera must preserve vital HUD data');
+        model.hudSideCameraActive = false;
+        r.render(model, s, 1400);
+        assert(r.lastSummary.showOwnHudNav, 'restore when the native status expires');
+        r.close();
+    });
+
     console.log('\nAll ' + passed + ' tests passed.');
     process.exit(0);
 })().catch((err) => {

@@ -587,5 +587,6 @@
   "Support the project": "支持项目",
   "Voluntary donation": "自愿捐赠",
   "Donations do not affect access to software features.": "捐赠不影响软件功能的使用。",
-  "License & Attribution": "开源协议与署名声明"
+  "License & Attribution": "开源协议与署名声明",
+  "HUD side camera + BSM (experimental)": "HUD 盲区影像与BSM（测试）"
 }

@@ -161,3 +161,8 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+HUD side camera AVB/VPP, gamma LUT and BSM adaptation:
+daiyixiao/auramap-idrive, commit 9bf9db3e7a833444f50a39ccfbcd0f785f509ba4 (GPL-3.0-or-later).
+Original native copyright (C) 2026 Robert Nisipeanu.
+See docs/hud-side-camera.md and native/hud-side-camera/NOTICE.

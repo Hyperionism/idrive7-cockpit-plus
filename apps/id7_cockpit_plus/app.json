@@ -174,7 +174,12 @@
     "INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL",
     "DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING",
     "FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM",
-    "OTHER DEALINGS IN THE FONT SOFTWARE."
+    "OTHER DEALINGS IN THE FONT SOFTWARE.",
+    "",
+    "HUD side camera AVB/VPP, gamma LUT and BSM adaptation:",
+    "daiyixiao/auramap-idrive, commit 9bf9db3e7a833444f50a39ccfbcd0f785f509ba4 (GPL-3.0-or-later).",
+    "Original native copyright (C) 2026 Robert Nisipeanu.",
+    "See docs/hud-side-camera.md and native/hud-side-camera/NOTICE."
   ],
   "repoTitle": "GitHub Repository",
   "repoLink": "github.com/Hyperionism/idrive7-cockpit-plus",
@@ -425,6 +430,28 @@
       "_broadcasts": [
         "sendTasuResponse"
       ]
+    },
+    "de.bmw.infotainment.video.cameraproxy.CameraProxy": {
+      "_optional": "HUD side camera (ICAM2 hardware required)",
+      "_methods": [
+        "clientAttach",
+        "clientDetach"
+      ]
+    },
+    "de.bmw.infotainment.video.cameraproxy.ICAM2Proxy": {
+      "_optional": "HUD side camera (ICAM2 hardware required)",
+      "currentState": "rs",
+      "_methods": [
+        "changeState"
+      ]
+    },
+    "de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance": {
+      "_optional": "HUD side camera BSM warnings",
+      "requestWarningSteeringWheelExteriorMirror": "s"
+    },
+    "de.bmw.dass.driverassistanceapplications.AssistedDrivingViewLateralCollisionAvoidance": {
+      "_optional": "HUD side camera BSM warnings",
+      "assistedDrivingViewLcaInput": "s"
     }
   },
   "screens": [
@@ -652,8 +679,16 @@
         "mapBezelFeather",
         "mapBezelFeatherCustomPx",
         "clusterTurnCard",
-        ["tworow", "WOC_CARD_STATUS", "Map turn card"],
-        ["button", "BTN_WOC_OFF", "Turn off map turn card"],
+        [
+          "tworow",
+          "WOC_CARD_STATUS",
+          "Map turn card"
+        ],
+        [
+          "button",
+          "BTN_WOC_OFF",
+          "Turn off map turn card"
+        ],
         "turnCardTriggerM",
         "turnCardAlign",
         "turnCardScale",
@@ -678,8 +713,16 @@
       "settings": [
         "posTarget",
         "posStep",
-        ["button", "BTN_POS_CAMERA", "Turn card: clear camera"],
-        ["button", "BTN_POS_TOP", "Turn card: top center"],
+        [
+          "button",
+          "BTN_POS_CAMERA",
+          "Turn card: clear camera"
+        ],
+        [
+          "button",
+          "BTN_POS_TOP",
+          "Turn card: top center"
+        ],
         [
           "tworow",
           "POS_STATUS",
@@ -723,6 +766,7 @@
       "title": "HUD",
       "repoLink": false,
       "settings": [
+        "hudSideCamera",
         "hudNavMode",
         "hudLayoutProfile",
         "hudPauseInSport",
@@ -993,6 +1037,12 @@
     {
       "key": "widgetTpms",
       "label": "Right widget: Vehicle health & tires",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "hudSideCamera",
+      "label": "HUD side camera + BSM (experimental)",
       "type": "bool",
       "default": true
     },

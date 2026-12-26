@@ -2029,11 +2029,12 @@ class OverlayRenderer {
             hudYieldReason = miniMapOn ? (hn.miniMapReason || 'minimap') : (anyOemLanes ? 'lanes' : (fallbackNavOn ? 'bmw_nav_fallback' : ''));
         }
         const showHud = !hudPopup && ((wantHud && !hudYieldedToNav) || hudCalibActive || hudReplayActive);
+        const sideCameraActive = model.hudSideCameraActive === true;
         const showHudCidJunc = Boolean(
-            showHud && !hudPauseInSport && hudJunctionMode !== 'off' && hudJunctionMode !== 'carplay_only' && cidJuncObj
+            !sideCameraActive && showHud && !hudPauseInSport && hudJunctionMode !== 'off' && hudJunctionMode !== 'carplay_only' && cidJuncObj
         );
         const wantCarplayHudJunc = Boolean(
-            showHud && !hudPauseInSport && !showHudCidJunc && !wocHudOn &&
+            !sideCameraActive && showHud && !hudPauseInSport && !showHudCidJunc && !wocHudOn &&
             (hudJunctionMode === 'auto' || hudJunctionMode === 'carplay_only') &&
             Boolean(hn && hn.junctionTrigger)
         );
@@ -2060,7 +2061,7 @@ class OverlayRenderer {
         const hudShowTurnOpt = s.hudShowTurn !== false;
         // Keep turn arrow + distance visible even during HUD junction view (renders as compact strip above junction!)
         const showOwnHudNav = Boolean(
-            showHud && hudShowTurnOpt && !wocHudOn &&
+            !sideCameraActive && showHud && hudShowTurnOpt && !wocHudOn &&
             hudNavMode !== 'yield_route' && hudNavMode !== 'keep' && hudNavMode !== 'oem_nav_vision' &&
             Boolean(hn && hn.show)
         );
@@ -2405,7 +2406,7 @@ class OverlayRenderer {
             marqueeStats: Object.assign({}, this.marqueeStats, { gpu: Boolean(this.mediaMarqueeGpuActive) }),
             imageStats: this.cr && this.cr.imageStats,
             laneGrid,
-            showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
+            sideCameraActive, showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
             showHvSocGauge, showCabinTemp,
             showClusterSpeed, showClusterTurnCard, showClusterEtaPill, showNativeMapTurnCard, showNativeMapEtaPill,
             mapVisible, mapHeld, independentPanel, mapSlotLocked: this.mapSlotLocked,
