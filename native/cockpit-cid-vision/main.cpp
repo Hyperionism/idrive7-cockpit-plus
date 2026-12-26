@@ -8,6 +8,7 @@
 
 #include "vision_core.h"
 #include "cover_decode.h"
+#include "mirror_frame.h"
 
 #include <cerrno>
 #include <csignal>
@@ -173,6 +174,8 @@ bool parseRoiObj(const std::string &s, const char *key, cockpit_vision::RoiPct *
 }
 
 struct ControlState {
+    unsigned mirrorSource = 0;
+    unsigned mirrorToken = 0;
     unsigned screenSeq = 0;
     bool screenProjected = false;
     unsigned laneEpoch = 0;
@@ -221,6 +224,16 @@ ControlState readControl(const std::string &shmDir, int64_t monoNowMs, ControlTr
         if (colon != std::string::npos)
             c.screenSeq = (unsigned)std::strtoul(body.c_str() + colon + 1, nullptr, 10);
     }
+    for (const char *key : {"mirrorSource", "mirrorToken"}) {
+        const size_t pos = body.find(std::string("\"") + key + "\"");
+        if (pos == std::string::npos) continue;
+        const size_t colon = body.find(':', pos);
+        if (colon == std::string::npos) continue;
+        const unsigned value = unsigned(std::strtoul(body.c_str() + colon + 1, nullptr, 10));
+        if (std::strcmp(key, "mirrorSource") == 0) c.mirrorSource = value <= 2 ? value : 0;
+        else c.mirrorToken = value;
+    }
+    if (!c.mirrorToken) c.mirrorSource = 0;
     c.screenProjected = jsonBool(body, "screenProjected", false);
     c.active = jsonBool(body, "active", false);
     c.needLane = jsonBool(body, "needLane", true);
@@ -470,14 +483,16 @@ bool runGrabberOnce(char *const argv[], int *exitCodeOut, std::string *stderrOut
 
 bool captureSingleFrame(const std::string &shmDir, std::vector<uint8_t> *frameBuf,
                         uint32_t *fwOut, uint32_t *fhOut,
-                        cockpit_vision::PixelFormat *fmtOut, GrabDiag *diagOut) {
+                        cockpit_vision::PixelFormat *fmtOut, GrabDiag *diagOut, unsigned source = 2) {
     const std::string rawPath = shmDir + "/center.rgb";
     const char *bin = "/usr/bin/winston-grabber";
+    const char *screen = source == 1 ? "cluster" : "center";
+    const char *screenArg = source == 1 ? "--screen=cluster" : "--screen=center";
 
     char *primaryArgv[] = {
         const_cast<char *>(bin),
         const_cast<char *>("-s"),
-        const_cast<char *>("center"),
+        const_cast<char *>(screen),
         const_cast<char *>("-n"),
         const_cast<char *>("1"),
         const_cast<char *>(rawPath.c_str()),
@@ -485,7 +500,7 @@ bool captureSingleFrame(const std::string &shmDir, std::vector<uint8_t> *frameBu
     };
     char *fallbackArgv[] = {
         const_cast<char *>(bin),
-        const_cast<char *>("--screen=center"),
+        const_cast<char *>(screenArg),
         const_cast<char *>("--geometry=1920x720"),
         const_cast<char *>("--num-frames=1"),
         const_cast<char *>("--pipeline=rgb,file"),
@@ -785,6 +800,8 @@ int main(int argc, char **argv) {
     bool lastLaneActive = false;
     bool lastJuncActive = false;
     bool wasActive = false;
+    unsigned mirrorSource = 0, mirrorToken = 0, mirrorSeq = 0;
+    int64_t mirrorNext = 0;
     int64_t lastStateWriteMs = 0;
     int64_t returnStart = 0, burstUntil = 0, slowUntil = 0;
     int missingCards = 0;
@@ -803,6 +820,28 @@ int main(int argc, char **argv) {
     while (!gStop) {
         const int64_t now = nowMs();
         const ControlState ctrl = readControl(shmDir, now, &ctrlTracker);
+        if (ctrl.mirrorSource != mirrorSource || ctrl.mirrorToken != mirrorToken) {
+            mirrorSource = ctrl.mirrorSource; mirrorToken = ctrl.mirrorToken;
+            mirrorNext = 0;
+            ::unlink((shmDir + "/mirror.rgba").c_str());
+        }
+        if (mirrorSource && now >= mirrorNext) {
+            std::vector<uint8_t> raw;
+            unsigned w = 0, h = 0;
+            cockpit_vision::PixelFormat fmt = cockpit_vision::PixelFormat::BGRA32;
+            GrabDiag mirrorDiag;
+            bool ok = captureSingleFrame(shmDir, &raw, &w, &h, &fmt, &mirrorDiag, mirrorSource) && mirrorDiag.exitCode == 0;
+            // A source change, sleep or app shutdown during capture invalidates this frame.
+            const ControlState latest = readControl(shmDir, nowMs(), &ctrlTracker);
+            ok = ok && latest.mirrorSource == mirrorSource && latest.mirrorToken == mirrorToken;
+            if (ok) {
+                auto packet = cockpit_mirror::frame(raw, w, h, fmt == cockpit_vision::PixelFormat::BGRA32,
+                                                    mirrorSource, mirrorToken, ++mirrorSeq, uint64_t(wallMs()));
+                ok = !packet.empty() && writeAtomic(shmDir + "/mirror.rgba", packet.data(), packet.size());
+            }
+            if (!ok) ::unlink((shmDir + "/mirror.rgba").c_str());
+            mirrorNext = nowMs() + (ok ? 350 : 3000);
+        }
         const time_t prevConfig = cfgMtime;
         reloadConfigIfChanged(&cfg, &cfgMtime);
         const int request = ctrl.active ? (ctrl.needLane ? 1 : 0) | (ctrl.needJunction ? 2 : 0) : 0;
@@ -865,7 +904,8 @@ int main(int argc, char **argv) {
                 lastStateWriteMs = now;
             }
             // Zero-polling kernel inotify + cover.sock sleep: 0 wakeups/hour, 0% CPU, never blocks MGU deep sleep!
-            dormantWatcher.waitForChange(&coverServer);
+            if (mirrorSource) coverServer.waitOrService(100);
+            else dormantWatcher.waitForChange(&coverServer);
             continue;
         }
 

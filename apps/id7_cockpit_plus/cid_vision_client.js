@@ -14,6 +14,7 @@ const os = require('os');
 const path = require('path');
 const net = require('net');
 const { renderQrPng } = require('./qr_gen');
+const { readMirrorFrame, projectionSource } = require('./hud_projection');
 
 const DEFAULT_SHM_DIR = '/dev/shm/cockpit-vision';
 const DEFAULT_HUD_JUNC_PATH = '/dev/shm/cockpit-hud-junction';
@@ -332,6 +333,11 @@ class CidVisionClient {
 
     updateControl(req, nowMs) {
         const now = typeof nowMs === 'number' ? nowMs : Date.now();
+        const mirrorSource = projectionSource(req && req.mirrorSource);
+        if (mirrorSource !== this._mirrorSource) {
+            this._mirrorSource = mirrorSource;
+            this._mirrorToken = ((Math.random() * 0xfffffffe) >>> 0) + 1;
+        }
         const active = Boolean(req && req.active);
         const needLane = Boolean(req && req.needLane);
         const needJunction = Boolean(req && req.needJunction);
@@ -357,9 +363,9 @@ class CidVisionClient {
         }
         this._screenSeq = screenSeq;
         const range = active && needLane && laneOutputMode === 'oem' && req.laneRange || null;
-        const key = (active ? '1' : '0') + (needLane ? '1' : '0') + (needJunction ? '1' : '0') + (calibrate ? '1' : '0') + (recordFrames ? '1' : '0') + ':' + laneOutputMode + ':' + epoch + ':' + screenSeq + ':' + laneTrace + (range ? ':' + range.total + '/' + range.span : '');
+        const key = (active ? '1' : '0') + (needLane ? '1' : '0') + (needJunction ? '1' : '0') + (calibrate ? '1' : '0') + (recordFrames ? '1' : '0') + ':' + mirrorSource + ':' + this._mirrorToken + ':' + laneOutputMode + ':' + epoch + ':' + screenSeq + ':' + laneTrace + (range ? ':' + range.total + '/' + range.span : '');
         // Write immediately on state transition, or heartbeat every 3s while active/calibrating
-        const due = key !== this.lastCtrlKey || ((active || calibrate || laneTrace) && now - this.lastCtrlWriteMs >= 3000);
+        const due = key !== this.lastCtrlKey || ((active || calibrate || laneTrace || mirrorSource !== 'native') && now - this.lastCtrlWriteMs >= 3000);
         if (!due) return;
         const requested = Boolean(active || calibrate);
         if (this._lastCtrlActive !== false && !requested) {
@@ -374,6 +380,8 @@ class CidVisionClient {
         if (key === this._failedKey && now < this._retryAt) return;
         const payload = JSON.stringify({
             active,
+            mirrorSource: mirrorSource === 'cluster' ? 1 : mirrorSource === 'headunit' ? 2 : 0,
+            mirrorToken: this._mirrorToken,
             needLane,
             needJunction,
             laneOutputMode, laneEpoch: epoch, screenSeq, laneRange: range,
@@ -391,6 +399,10 @@ class CidVisionClient {
         this._failedKey = '';
         this.lastCtrlKey = key;
         this.lastCtrlWriteMs = now;
+    }
+
+    pollMirror(nowMs) {
+        return readMirrorFrame(this.shmDir, this._mirrorSource, this._mirrorToken, nowMs);
     }
 
     // Two bounded slots per image. Publish the back slot only after a complete read.

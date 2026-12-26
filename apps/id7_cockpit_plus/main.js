@@ -18,6 +18,7 @@ const { EfficiencyTracker } = require('./efficiency');
 const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
 const { CidVisionClient } = require('./cid_vision_client');
+const { requestedProjection } = require('./hud_projection');
 const { DriverProfileStore, migrateLaneSettings } = require('./driver_profile');
 const { DiagRecorder } = require('./diag_recorder');
 const { renderQrPng } = require('./qr_gen');
@@ -366,6 +367,7 @@ function isStationaryForDemo(tel) {
             const wantDaemon = Boolean(appOn && isProjNav && !sleeping && !cockpitMenuForeground && (wantCidJunc || wantCidLane));
             visionClient.updateControl({
                 active: wantDaemon,
+                mirrorSource: requestedProjection(settings.values, telemetry, hudCalibActive || hudReplayActive),
                 screenOwner: hn && hn.screenOwner,
                 screenSeq: hn && hn.screenSeq,
                 laneEpoch: isProjNav ? hn.laneEpoch : 0, laneRange: hn && hn.laneRange,
@@ -430,6 +432,7 @@ function isStationaryForDemo(tel) {
                 hudCalibActive,
                 hudReplayActive,
                 cidVision,
+                hudProjection: visionClient.pollMirror(now),
                 syncHudJunctionCrop: (spec) => visionClient.syncHudJunctionCrop(spec),
             };
         },
@@ -707,6 +710,7 @@ mgu.run({
         settings.onChange((key, value) => {
             driverProfiles.onSettingChanged(key, value);
             if (key==='hudNavMode') syncHudControls();
+            if (key==='hudProjectionSource') tick(Date.now(), true);
             if (key === 'uiLanguage') {
                 syncUiLanguage(true);
                 tick(Date.now(), true);
