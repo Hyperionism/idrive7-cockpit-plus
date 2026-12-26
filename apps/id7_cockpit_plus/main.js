@@ -18,6 +18,7 @@ const { EfficiencyTracker } = require('./efficiency');
 const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
 const { CidVisionClient } = require('./cid_vision_client');
+const { SideCamera } = require('./side_camera');
 const { DriverProfileStore, migrateLaneSettings } = require('./driver_profile');
 const { DiagRecorder } = require('./diag_recorder');
 const { renderQrPng } = require('./qr_gen');
@@ -183,6 +184,7 @@ function createBackgroundRuntime(bg) {
     if (cjkWarmupTimer && typeof cjkWarmupTimer.unref === 'function') cjkWarmupTimer.unref();
 
     const hub = new SignalHub(bg);
+    const sideCamera = new SideCamera(bg.signals || { hasNative: () => false }, log);
     const effTracker = new EfficiencyTracker();
     const profileEval = new VehicleProfile();
     const renderer = new OverlayRenderer({ log, dataDir });
@@ -436,6 +438,14 @@ function isStationaryForDemo(tel) {
         tick(nowMs, forceUi) {
             const now = typeof nowMs === 'number' ? nowMs : Date.now();
             const model = state.computeModel(now);
+            const telemetry = model.telemetry || {};
+            const target = settings.get('displayTarget') || 'both';
+            sideCamera.update(settings.get('hudSideCamera') === true && settings.get('enabled') !== false &&
+                !settings.get('demoMode') && (target === 'both' || target === 'hud') &&
+                !telemetry.huPowerOff && !telemetry.carLocked &&
+                !(settings.get('hudPauseInSport') && telemetry.driveMode === 'sport') &&
+                !(telemetry.hudNav && telemetry.hudNav.popupSlot));
+            model.hudSideCameraActive = sideCamera.isShowing();
             state.lastModel = model;
             const huOff = Boolean(model.telemetry && model.telemetry.huPowerOff);
             if (state.updateStudio) state.updateStudio(model);
@@ -478,6 +488,7 @@ function isStationaryForDemo(tel) {
             }
             diagRecorder.shutdown();
             visionClient.shutdown();
+            sideCamera.shutdown().catch((e) => log.warn('side-camera shutdown: ' + e));
             hub.stop();
             renderer.close();
         },

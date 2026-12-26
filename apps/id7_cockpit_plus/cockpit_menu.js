@@ -149,7 +149,7 @@ const pages = {
     nav: 'mapHostMode nativeMapZoom mapBezelFeather mapBezelFeatherCustomPx clusterPauseInSport ' +
         'clusterTurnCard turnCardTriggerM turnCardAlign turnCardScale turnCardPlate ' +
         'clusterEtaPill etaPillScale etaPillPlate cidJunctionCluster amapLaneOutput clusterCidLaneScale callsHudOnly',
-    hud: 'scene hudNavMode hudLayoutProfile hudCalib hudShowRoad hudShowTurn hudJunctionMode hudJunctionTriggerM ' +
+    hud: 'scene hudSideCamera hudNavMode hudLayoutProfile hudCalib hudShowRoad hudShowTurn hudJunctionMode hudJunctionTriggerM ' +
         'hudShowLanes hudHeadway hudShowVitals hudLine1 hudLine2 hudLine3 hudPauseInSport',
     hudCalib: 'calibBox calibDemo calibPhoneQr',
     layout: 'posTarget posStep xAxis yAxis reset',

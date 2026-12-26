@@ -1,0 +1,24 @@
+'use strict';
+// Pass the pinned checkout. No network access or implicit source downloads.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const patch = require('../native/hud-side-camera/patch');
+if (!process.argv[2]) throw new Error('Usage: node test/side_camera_native_patch_test.js <pinned idrive-apps checkout>');
+const woc = path.resolve(process.argv[2], 'native/waze-on-cluster');
+patch(woc);
+const files = ['main.cpp', 'avb_source.cpp', 'cockpit_side_camera_frame.h', 'cockpit_side_camera_receiver.h'];
+const read = (name) => fs.readFileSync(path.join(woc, 'src', name), 'utf8');
+const first = files.map(read);
+patch(woc);
+files.forEach((name, i) => assert.equal(read(name), first[i], name + ' must be idempotent'));
+const main = read('main.cpp');
+assert.equal((main.match(/cockpit_cam::Receiver side_camera;/g) || []).length, 1);
+assert(main.indexOf('side_camera.poll_fds(&p);') < main.indexOf('const size_t feed_fds_from'));
+assert(main.includes('side_camera.active() ? 16'));
+assert(read('avb_source.cpp').includes('std::atomic<unsigned> cockpit_receiver_id'));
+const frame = read('cockpit_side_camera_frame.h');
+assert(frame.includes('const uint32_t full_w2 = full_w / 2u;'));
+assert(frame.includes('0.68f - 0.22f * bt'));
+assert(frame.includes('now_ms / 220'));
+console.log('pinned native integration: deterministic patch, one receiver, poll offsets, AVB coexistence & extraction passed');

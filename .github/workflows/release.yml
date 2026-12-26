@@ -67,6 +67,8 @@ jobs:
         run: |
           node test/run_tests.js
           node test/fullview_companion_test.js
+          node test/side_camera_test.js
+          make -C native/hud-side-camera test
 
       - name: Set up Rust toolchain (for waze-on-cluster daemon tests)
         run: |
