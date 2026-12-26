@@ -10354,6 +10354,30 @@ function inBox(x, y, box) {
         }
     });
 
+    await test('HUD projection renders the selected screen and releases old frames on switch, expiry and OEM takeover', () => {
+        const defaults = {};
+        require(path.join(APP_DIR, 'app.json')).settings.forEach(x => { defaults[x.key] = x.default; });
+        const r = new OverlayRenderer({ allowPanel: true });
+        const model = { telemetry: { stage: 'P', speedKmh: 0, driveMode: 'comfort' }, units: unitsMod.METRIC_PRESET,
+            profile: { vehicleType: 'ice', mode: 'gas_warm' } };
+        const s = Object.assign({}, defaults, { hudProjectionSource: 'cluster' });
+        model.hudProjection = { source: 'cluster', id: 'a:1', ts: 10000, w: 544, h: 204, rgba: Buffer.alloc(544 * 204 * 4, 77) };
+        r.render(model, s, 10100);
+        assert.strictEqual(r.lastSummary.hudProjectionActive, true);
+        assert.strictEqual(r.layers.hud_projection.cv.d[0], 77);
+        assert(!r.layers.hud_nav || !r.layers.hud_nav.visible);
+        s.hudProjectionSource = 'headunit'; r.render(model, s, 10200);
+        assert(!r.layers.hud_projection, 'source switch drops old replay backing pixels');
+        model.hudProjection = Object.assign({}, model.hudProjection, { source: 'headunit', id: 'b:1', ts: 10200 });
+        r.render(model, s, 10300); assert(r.layers.hud_projection.visible);
+        r.render(model, s, 13000); assert(!r.layers.hud_projection, 'expired source is released');
+        model.hudProjection.ts = 13000; model.telemetry.hudNav = { popupSlot: '0x324' };
+        r.render(model, s, 13100); assert(!r.layers.hud_projection, 'OEM popup wins');
+        model.telemetry.hudNav = null; s.enabled = false;
+        r.render(model, s, 13200); assert(!r.layers.hud_projection);
+        r.close();
+    });
+
     console.log('\nAll ' + passed + ' tests passed.');
     process.exit(0);
 })().catch((err) => {

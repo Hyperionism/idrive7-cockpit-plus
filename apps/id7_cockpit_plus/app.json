@@ -723,6 +723,7 @@
       "title": "HUD",
       "repoLink": false,
       "settings": [
+        "hudProjectionSource",
         "hudNavMode",
         "hudLayoutProfile",
         "hudPauseInSport",
@@ -995,6 +996,26 @@
       "label": "Right widget: Vehicle health & tires",
       "type": "bool",
       "default": true
+    },
+    {
+      "key": "hudProjectionSource",
+      "label": "HUD projection source",
+      "type": "choice",
+      "default": "native",
+      "options": [
+        [
+          "native",
+          "Current HUD mode"
+        ],
+        [
+          "cluster",
+          "Current instrument cluster screen"
+        ],
+        [
+          "headunit",
+          "Current head unit screen"
+        ]
+      ]
     },
     {
       "key": "hudNavMode",

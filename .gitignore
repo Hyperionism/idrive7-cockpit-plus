@@ -21,3 +21,6 @@ bench/assets/*.png
 native/cockpit-cid-vision/test_vision_core
 native/cockpit-cid-vision/test_cover_decode
 native/cockpit-cid-vision/cockpit-cid-vision
+
+native/cockpit-cid-vision/test_mirror_frame
+native/cockpit-cid-vision/test_mirror_control

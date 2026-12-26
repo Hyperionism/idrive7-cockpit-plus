@@ -1,4 +1,8 @@
 {
+  "HUD projection source": "HUD 投屏来源",
+  "Current HUD mode": "现有 HUD 模式",
+  "Current instrument cluster screen": "当前仪表画面",
+  "Current head unit screen": "主机画面",
   "HUD navigation style": "HUD 导航样式",
   "Cockpit+ navigation": "Cockpit+ 导航",
   "BMW original navigation": "原厂导航（全程让位）",

@@ -37,6 +37,7 @@ jobs:
         run: |
           node test/run_tests.js
           node test/fullview_companion_test.js
+          node test/hud_projection_test.js
 
       - name: Dry-run no-SDK release build & catalog check
         run: |

@@ -24,6 +24,7 @@
  */
 
 const fs = require('fs');
+const { validProjection, requestedProjection, MIRROR_W, MIRROR_H } = require('./hud_projection');
 const path = require('path');
 const { ClusterRender, DEFAULT_PATH } = require('./cluster_render_client');
 const { Canvas } = require('./kit/canvas');
@@ -1444,7 +1445,7 @@ class OverlayRenderer {
         }
         if (!this.cr) return null;
         const ref = this.cr.image({
-            showAfterPixels: name === 'right_widget',
+            showAfterPixels: name === 'right_widget' || name === 'hud_projection',
             target: opts.target,
             klass: opts.klass || 'overlay',
             z: opts.z || 10,
@@ -2028,7 +2029,10 @@ class OverlayRenderer {
             hudYieldedToNav = anyOemLanes || miniMapOn || fallbackNavOn;
             hudYieldReason = miniMapOn ? (hn.miniMapReason || 'minimap') : (anyOemLanes ? 'lanes' : (fallbackNavOn ? 'bmw_nav_fallback' : ''));
         }
-        const showHud = !hudPopup && ((wantHud && !hudYieldedToNav) || hudCalibActive || hudReplayActive);
+        const projection = validProjection(model.hudProjection,
+            requestedProjection(s, t, hudCalibActive || hudReplayActive), now);
+        const projectionActive = Boolean(projection && wantHud && !hudPopup && !hudCallYield && !hudPauseInSport);
+        const showHud = !projectionActive && !hudPopup && ((wantHud && !hudYieldedToNav) || hudCalibActive || hudReplayActive);
         const showHudCidJunc = Boolean(
             showHud && !hudPauseInSport && hudJunctionMode !== 'off' && hudJunctionMode !== 'carplay_only' && cidJuncObj
         );
@@ -3063,6 +3067,24 @@ class OverlayRenderer {
         this.lastSummary.hudLaneRect = showAnyHudLane ? hudLaneRect : null;
         this.lastSummary.hudJunctionMode = hudJunctionMode;
         this.lastSummary.hudNavMode = hudNavMode;
+        this.lastSummary.hudProjectionSource = s.hudProjectionSource || 'native';
+        this.lastSummary.hudProjectionActive = projectionActive;
+        if (projectionActive) {
+            const l = this._ensureOrLocal('hud_projection', {
+                target: 'hud', klass: 'overlay', x: 128, y: 100, w: MIRROR_W, h: MIRROR_H,
+                visible: true, contend: false, z: 15,
+            });
+            if (l && (l.projectionId !== projection.id || !l.prevBuf)) {
+                l.cv.d.set(projection.rgba);
+                this._upload('hud_projection', !l.visible);
+                l.projectionId = projection.id;
+            }
+            this._setVisible('hud_projection', true);
+        } else {
+            // Clear the previous source immediately, including its replay backing pixels.
+            this._dropLayer('hud_projection');
+        }
+
         // 2a2. HUD FULL-WIDTH ROAD + HIGHWAY EXIT BADGE BANNER (544x38; tucks snugly above active right card in Reduced-Height when left telemetry is off)
         const roadX = clamp(HUD_ROAD_BASE.x + hx, 120, 680 - HUD_ROAD_W);
         const roadY = isReducedHud && !showHudMain ? clamp(navY - HUD_ROAD_H - 2, 92, 200) : hudTopY;
