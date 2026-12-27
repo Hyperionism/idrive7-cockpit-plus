@@ -131,7 +131,8 @@ function headUnit(stage, o) {
 function wireSettings(src, kitDir, spec) {
     const m = src.match(/function wireSettings[\s\S]*?\n}\n/);
     if (!m) return () => {};
-    return new Function('listSheet', 'SPEC', m[0] + '\nreturn wireSettings;')(require(path.join(kitDir, 'sheet')).listSheet, spec);
+    return new Function('listSheet', 'SPEC', 'translate', m[0] + '\nreturn wireSettings;')(
+        require(path.join(kitDir, 'sheet')).listSheet, spec, require(path.join(kitDir, 'i18n')).t);
 }
 
 /**

@@ -98,7 +98,7 @@ list.scroll = {};
 
 /* ---------------- settings ---------------- */
 function values(s) {
-    if (s.type === 'choice') return (s.options || []).map((o) => [o[0], o[1]]);
+    if (s.type === 'choice' || s.type === 'multi') return (s.options || []).map((o) => [o[0], o[1]]);
     if (s.type === 'number') {
         // "labels": a value's own text (e.g. 0 = "Auto"), as Settings.display() shows it
         const text = (v) => (s.labels && s.labels[String(v)] !== undefined ? s.labels[String(v)] : String(v) + (s.unit ? ' ' + s.unit : ''));
@@ -118,7 +118,8 @@ function listSheet(settings, title, opts) {
         rows() {
             if (this.open) {
                 const cur = settings.get(this.open.key);
-                return values(this.open).map((v) => ({ label: v[1], kind: 'radio', on: v[0] === cur }));
+                const multi = this.open.type === 'multi';
+                return values(this.open).map((v) => ({ label: v[1], kind: multi ? 'toggle' : 'radio', on: multi ? Boolean(cur & v[0]) : v[0] === cur }));
             }
             return schema.map((s) => (s.type === 'bool'
                 ? { label: s.label, kind: 'toggle', on: !!settings.get(s.key) }
@@ -163,6 +164,10 @@ function listSheet(settings, title, opts) {
         choose() {
             if (this.open) {
                 const v = values(this.open)[this.sub];
+                if (this.open.type === 'multi') {
+                    if (v) settings.set(this.open.key, settings.get(this.open.key) ^ v[0]);
+                    return null;
+                }
                 if (v && v[0] !== settings.get(this.open.key)) settings.set(this.open.key, v[0]);
                 this.open = null;
                 return null;

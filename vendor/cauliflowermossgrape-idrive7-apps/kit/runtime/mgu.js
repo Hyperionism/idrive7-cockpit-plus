@@ -109,11 +109,20 @@ class Settings {
         for (const it of this.schema) {
             const mark = '_reset_' + it.key;
             if (it.reset && this.values[mark] !== it.reset) { this.values[it.key] = it.default; this.values[mark] = it.reset; changed = true; }
+            const value = this.normalizeValue(it, this.values[it.key]);
+            if (value !== this.values[it.key]) { this.values[it.key] = value; changed = true; }
         }
         if (changed && fs.existsSync(this.file)) try { fs.writeFileSync(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { /* read-only */ }
     }
-    get(key) { return this.values[key]; }
+    normalizeValue(s, value) {
+        if (!s || s.type !== 'multi') return value;
+        const allowed = (s.options || []).reduce((bits, o) => bits | o[0], 0);
+        if (value === true) return (s.legacyMask || 0) & allowed;
+        return typeof value === 'number' && isFinite(value) && value >= 0 && Math.floor(value) === value ? value & allowed : 0;
+    }
+    get(key) { return this.normalizeValue(this.item(key), this.values[key]); }
     set(key, value) {
+        value = this.normalizeValue(this.item(key), value);
         this.values[key] = value;
         try { fs.writeFileSync(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { log.warn('settings save: ' + e); }
         this.listeners.forEach((fn) => { try { fn(key, value); } catch (e) { log.error(e); } });
@@ -122,9 +131,10 @@ class Settings {
     item(key) { return this.schema.find((s) => s.key === key); }
     /** Human text for the current value of a setting. */
     display(key) {
-        const s = this.item(key), v = this.values[key];
+        const s = this.item(key), v = this.get(key);
         if (!s) return String(v);
         if (s.type === 'choice') { const o = (s.options || []).find((x) => x[0] === v); return o ? o[1] : String(v); }
+        if (s.type === 'multi') return (s.options || []).filter(o => v & o[0]).map(o => o[1]).join(', ') || 'Off';
         if (s.type === 'number') return (s.labels && s.labels[String(v)] !== undefined ? s.labels[String(v)] : String(v) + (s.unit ? ' ' + s.unit : '')) + (s.markDefault && v === s.default ? ' (default)' : '');
         if (s.type === 'bool') return v ? 'On' : 'Off';
         return String(v);
@@ -505,6 +515,9 @@ function wireSettings(ctx) {
     const refresh = () => Promise.all(schema.map((s) => {
         const comp = 'SET_' + s.key.toUpperCase();
         if (!hasComp(comp)) return Promise.resolve();
+        if (s.type === 'multi') return Promise.all((s.options || []).map((o, row) => Promise.all([
+            ui.text(comp, translate(s.label) + ': ' + translate(o[1]), row), ui.checked(comp, Boolean(settings.get(s.key) & o[0]), row),
+        ])));
         if (s.type === 'bool') return Promise.all([ui.text(comp, s.label), ui.checked(comp, !!settings.get(s.key))]);
         if (values(s)) return ui.selected(comp, Math.max(0, values(s).indexOf(settings.get(s.key))));
         // other types: two-row buttons in the wide settings state, label above, value below
@@ -513,7 +526,13 @@ function wireSettings(ctx) {
     schema.forEach((s) => {
         const comp = 'SET_' + s.key.toUpperCase();
         if (!hasComp(comp)) return;
-        if (values(s)) {
+        if (s.type === 'multi') {
+            ui.onClick(comp, ev => {
+                const option = (s.options || [])[ev && ev.row];
+                if (option) settings.set(s.key, settings.get(s.key) ^ option[0]);
+                return refresh();
+            });
+        } else if (values(s)) {
             // the chosen row of the drop-down (the HMI shows the selection itself)
             ui.onClick(comp, (ev) => {
                 const v = values(s)[ev && ev.row];

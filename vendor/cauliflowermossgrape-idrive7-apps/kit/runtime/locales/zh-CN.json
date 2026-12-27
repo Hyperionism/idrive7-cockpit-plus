@@ -587,5 +587,11 @@
   "Support the project": "支持项目",
   "Voluntary donation": "自愿捐赠",
   "Donations do not affect access to software features.": "捐赠不影响软件功能的使用。",
-  "License & Attribution": "开源协议与署名声明"
+  "License & Attribution": "开源协议与署名声明",
+  "Pause cluster map in selected modes": "所选模式暂停仪表投屏",
+  "Auto-pause HUD in selected modes": "所选模式自动暂停 HUD 叠加",
+  "Comfort Plus": "舒适 Plus",
+  "Sport": "运动",
+  "Sport Plus": "运动 Plus",
+  "Manual (M)": "手动（M）"
 }

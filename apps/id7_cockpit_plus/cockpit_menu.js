@@ -539,6 +539,11 @@ function createMenu(ctx, actions) {
                 const pick = optIdx >= 0 ? choice.options[optIdx] : null;
                 if (pick && (page !== 'layout' || stopped)) {
                     if (choice.key === 'scene') scene = pick[0];
+                    else if (choice.multi) {
+                        settings.set(choice.key, settings.get(choice.key) ^ pick[0]);
+                        choice.value = settings.get(choice.key);
+                        generation++; sync(false); refresh(); return;
+                    }
                     else settings.set(choice.key, pick[0]);
                 }
             }
@@ -604,7 +609,7 @@ function createMenu(ctx, actions) {
                 it && (it.options || (it.steps && it.steps.map(v => [v, (it.labels && it.labels[v]) || String(v) + (it.unit ? ' ' + it.unit : '')])));
             if (options && options.length) {
                 const value = key === 'scene' ? scene : settings.get(key);
-                choice = { key, parent: index, options, value };
+                choice = { key, parent: index, options, value, multi: it && it.type === 'multi' };
                 const curIdx = options.findIndex(v => v[0] === value);
                 index = curIdx >= 0 ? curIdx : 0;
             } else if (it) settings.cycle(key);
@@ -671,7 +676,7 @@ function createMenu(ctx, actions) {
             const sel = index === i + start;
             if (choice) {
                 const opt = choice.options[i + start];
-                return { key, label: t(opt[1]), checked: opt[0] === choice.value, selected: sel };
+                return { key, label: t(opt[1]), checked: choice.multi ? Boolean(opt[0] & choice.value) : opt[0] === choice.value, multi: choice.multi, selected: sel };
             }
             if (key === 'xAxis' || key === 'yAxis') {
                 const n = settings.get(key === 'xAxis' ? target().xKey : target().yKey);
@@ -703,6 +708,7 @@ function createMenu(ctx, actions) {
             const item = settings.item(key);
             const value = key === 'scene' ? word(scenes[scene]) : !item ? '' :
                 item.type === 'bool' ? word(settings.get(key) ? 'on' : 'off') :
+                item.type === 'multi' ? ((item.options || []).filter(o => settings.get(key) & o[0]).map(o => t(o[1])).join(', ') || word('off')) :
                 (key === 'posTarget' && item.options
                     ? t((item.options.find(v => v[0] === targetKey()) || item.options[0])[1])
                     : t(settings.display(key)));
@@ -997,8 +1003,14 @@ function draw(cv, s, data, page, view, rows, index, count, scene, stopped, cfg, 
         text(r.label, home ? 88 : 22, y + (home ? 37 : compactRow ? (r.value ? 24 : 37) : (r.value ? 28 : 43)), home ? 28 : (compactRow ? 22 : 24), labelCol, 'left', home ? 395 : r.toggle ? 418 : 472);
         if (r.value) text(r.value, 22, y + (compactRow ? 47 : 55), compactRow ? 19 : 21, r.selected ? '#ffded2' : aqua, 'left', 430);
         if (r.checked !== undefined) {
-            cv.circle(506, y + height / 2, 11, muted);
-            cv.circle(506, y + height / 2, 8, r.checked ? aqua : '#101928');
+            if (r.multi) {
+                const cy = y + height / 2;
+                cv.strokeRoundRect(495, cy - 11, 22, 22, 4, 2, r.checked ? aqua : muted);
+                if (r.checked) cv.polyline([[499, cy], [504, cy + 5], [513, cy - 6]], 3, aqua);
+            } else {
+                cv.circle(506, y + height / 2, 11, muted);
+                cv.circle(506, y + height / 2, 8, r.checked ? aqua : '#101928');
+            }
         } else if (r.toggle) {
             const ty = Math.round(y + height / 2 - 14);
             cv.roundRect(456, ty, 58, 28, 14, r.toggleOn ? aqua : '#425366');

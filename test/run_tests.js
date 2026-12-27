@@ -6826,6 +6826,7 @@ function inBox(x, y, box) {
     });
 
     await test('Visual settings: touch, hardware controls, previews and parking gate', () => require('./cockpit_menu_test')());
+    await test('Selectable drive-mode pause: migration, Plus modes, manual, sheets and independent HUD/cluster resume', () => require('./drive_mode_pause_test')());
 
     await test('v0.9.46 map card requires a user request and status confirmation', () => {
         const { OverlayRenderer } = require(path.join(APP_DIR, 'overlay_renderer'));

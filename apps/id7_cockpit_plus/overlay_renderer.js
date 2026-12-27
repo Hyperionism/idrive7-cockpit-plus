@@ -43,6 +43,7 @@ const { buildStockBackdrop } = require('./image_decode');
 const { getCarTopSchematic } = require('./car_schematic');
 const { COVER_SIDE, computeTitleMarquee, resolveRightWidgetPage } = require('./media_tracker');
 const { computeIceBatteryCharge } = require('./signals');
+const { shouldPause } = require('./drive_mode_pause');
 const { LayoutStore, resolveWidgetRect } = require('./layout_config');
 
 const DEFAULT_CONF_DIR = '/var/opt/cluster-render';
@@ -1919,8 +1920,8 @@ class OverlayRenderer {
         const enabled = s.enabled !== false;
         const targetPref = s.displayTarget || 'both';
         const wantHud = enabled && (targetPref === 'both' || targetPref === 'hud');
-        const sportPaused = Boolean(enabled && s.clusterPauseInSport && model.telemetry &&
-            model.telemetry.driveMode === 'sport' && !model.telemetry.huPowerOff && !model.telemetry.carLocked);
+        const sportPaused = Boolean(enabled && model.telemetry && shouldPause(s.clusterPauseInSport, model.telemetry) &&
+            !model.telemetry.huPowerOff && !model.telemetry.carLocked);
         this._syncSportPause(sportPaused, now);
         const wantCluster = enabled && !sportPaused && (targetPref === 'both' || targetPref === 'cluster');
         const wazeOn = this._readWazeStatus(now);
@@ -1977,7 +1978,7 @@ class OverlayRenderer {
 
         const hudCalibActive = Boolean(model.hudCalibActive);
         const hudReplayActive = Boolean(model.hudReplayActive);
-        const hudPauseInSport = Boolean(s.hudPauseInSport === true && t.driveMode === 'sport' && !hudCalibActive && !hudReplayActive);
+        const hudPauseInSport = Boolean(shouldPause(s.hudPauseInSport, t) && !hudCalibActive && !hudReplayActive);
         const cidVision = model.cidVision || null;
         const cidLaneObj = (cidVision && cidVision.lane && cidVision.lane.active && cidVision.lane.rgba) ? cidVision.lane : null;
         const candidate = (cidVision && cidVision.junction && cidVision.junction.active && cidVision.junction.rgba) ? cidVision.junction : null;
@@ -2017,7 +2018,7 @@ class OverlayRenderer {
             hudYieldReason = 'phone_call';
         } else if (hudPauseInSport) {
             hudYieldedToNav = true;
-            hudYieldReason = 'sport_mode';
+            hudYieldReason = t.driveMode === 'sport' ? 'sport_mode' : 'drive_mode';
         } else if (hudNavMode === 'yield_route') {
             hudYieldedToNav = routeOn || wocHudOn;
             hudYieldReason = wocHudOn ? 'waze_hud' : (routeOn ? 'route' : '');

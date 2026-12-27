@@ -19,6 +19,7 @@ module.exports = async function testMenu(save) {
         values, get:k=>values[k], item:k=>spec.settings.find(s=>s.key===k),
         display(k) {
             const it = this.item(k);
+            if (it.type === 'multi') return it.options.filter(v => values[k] & v[0]).map(v => v[1]).join(', ') || 'Off';
             return it.options ? it.options.find(v=>v[0]===values[k])[1] : String(values[k]);
         },
         set(k,v) { values[k]=v; changes.forEach(f=>f(k)); },
@@ -121,6 +122,13 @@ module.exports = async function testMenu(save) {
         await tap('cluster-page1'); await tap('cluster-widgetMedia'); assert.strictEqual(values.widgetMedia,false);
         await tap('cluster-back'); await tap('home-nav'); snapshot('nav');
         await tap('nav-page1'); await tap('nav-clusterTurnCard'); assert.strictEqual(values.clusterTurnCard,false);
+        await tap('nav-page-1'); await tap('nav-clusterPauseInSport');
+        await tap('nav-option0'); await tap('nav-option3');
+        assert.strictEqual(values.clusterPauseInSport, 12, 'multi-select must retain Comfort Plus and Manual');
+        assert(frame.targets.some(x => x.key === 'nav-option0'), 'multi-select must stay open');
+        await tap('nav-option0'); await tap('nav-option3');
+        assert.strictEqual(values.clusterPauseInSport, 0, 'multi-select must allow clearing all modes');
+        await tap('nav-back');
         await tap('nav-back'); await tap('home-hud'); await tap('hud-scene'); await tap('hud-option1'); snapshot('hud');
         await tap('hud-hudCalib'); await tap('hudCalib-calibBox'); assert(calibBoxOn);
         await tap('hudCalib-calibPhoneQr'); assert(calibQrOn); snapshot('hudCalib');
@@ -134,6 +142,11 @@ module.exports = async function testMenu(save) {
         update(0); await wait();
         await tap('hudCalib-back');
         await tap('hud-page1'); await tap('hud-hudShowTurn'); assert.strictEqual(values.hudShowTurn,false);
+        for (let p = 0; p < 5 && !frame.targets.some(x => x.key === 'hud-hudPauseInSport'); p++) await tap('hud-page1');
+        await tap('hud-hudPauseInSport'); await tap('hud-option1'); await tap('hud-option2');
+        assert.strictEqual(values.hudPauseInSport, 3, 'HUD must retain Sport and Sport Plus independently of navigation');
+        assert.strictEqual(values.clusterPauseInSport, 0);
+        await tap('hud-back');
         await tap('hud-back'); await tap('home-layout'); assert(editing); snapshot('layout');
         // C037: layout renders all 6 rows on a single page (no layout-page1 pagination button)
         assert(!frame.targets.some(x=>x.key==='layout-page1'), 'layout must fit on a single page without page1');
