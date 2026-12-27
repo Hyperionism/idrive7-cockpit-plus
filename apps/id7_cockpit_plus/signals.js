@@ -17,6 +17,7 @@ const { DidReader } = require('./kit/dids');
 const { decodeCarUnits, resolveUnits } = require('./units');
 const { NavTracker } = require('./nav_tracker');
 const { MediaTracker } = require('./media_tracker');
+const { driveModeDetailOf } = require('./drive_mode_pause');
 
 const IPC_STALE_MS = 3000;
 const IPC_DIR_DEFAULT = '/dev/shm/cluster-info';
@@ -196,6 +197,7 @@ function programOf(o) {
         if (/NOT|INACTIVE|INVALID|SIGNAL|UNKNOWN|OFF|NO_/.test(x)) continue;
         if (/MANU|TIPP|^M$|^M_|_M$|^M\d/.test(x)) return 'M';
         if (/SPORT|^S$|_S$|^DS$/.test(x)) return 'S';
+        if (/^D$|^D_|_D$|^AUTOMATIC$|^NORMAL$/.test(x)) return 'D';
     }
     return undefined;
 }
@@ -2195,7 +2197,11 @@ class SignalHub {
         watch('de.bmw.infotainment.drivingexcitement.FES', {
             statusFESVehicleDynamicSwitchHMI: (v) => {
                 const m = driveModeOf(v && v.actualValueModeDrivingExperience);
-                if (m) { this.live.driveMode = m; markReal(); }
+                if (m) {
+                    this.live.driveMode = m;
+                    this.live.driveModeDetail = driveModeDetailOf(v.actualValueModeDrivingExperience);
+                    markReal();
+                }
             },
             statusSwitchDriveDynamicSport2: (v) => {
                 const b = sc('boost', v && v.displayBoostPressure);
@@ -3850,7 +3856,7 @@ class SignalHub {
                 : (l.someipSocPct !== undefined ? l.someipSocPct : null));
         const battTempC = l.battTempC !== undefined ? l.battTempC
             : (ipcFresh && typeof this.ipc.battery === 'number' ? this.ipc.battery : (l.udsBattC !== undefined ? l.udsBattC : null));
-        const program = l.mdriveProgram || l.program || 'D';
+        const program = (l.mdriveActive && l.mdriveProgram) || l.program || 'D';
         const gear = l.gear !== undefined ? l.gear : l.guessedGear;
         const gLong = l.gLong !== undefined ? l.gLong : null;
         const dscFresh = typeof this.dsc.caliperBar === 'number' && (now - (this.dsc.t || 0) < 4000 || this.dsc.caliperBar === 0);
@@ -3994,6 +4000,7 @@ class SignalHub {
             probeRemainingSec,
             probeSavedPath: this.probe.savedPath,
             driveMode: l.driveMode || 'comfort',
+            driveModeDetail: l.driveModeDetail || l.driveMode || 'comfort',
             ambientC: l.ambientC !== undefined ? l.ambientC : null,
             cabinTempC: l.cabinTempC !== undefined ? l.cabinTempC : null,
             cabinHvacMode: resolveHvacMode(this.hvacState, l.cabinTempC),

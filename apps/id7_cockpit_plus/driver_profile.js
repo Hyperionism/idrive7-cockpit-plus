@@ -169,7 +169,8 @@ class DriverProfileStore {
                 const k = keys[i];
                 if (k === 'driverProfileOwn' || k.charAt(0) === '_') continue;
                 if (Object.prototype.hasOwnProperty.call(vals, k)) {
-                    this.settings.values[k] = vals[k];
+                    this.settings.values[k] = typeof this.settings.normalizeValue === 'function'
+                        ? this.settings.normalizeValue(this.settings.item(k), vals[k]) : vals[k];
                 }
             }
             this.settings.values.driverProfileOwn = Boolean(ownFlag);

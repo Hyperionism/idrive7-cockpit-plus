@@ -230,6 +230,8 @@ def build_ui(spec, language='en'):
             name = 'SET_' + s['key'].upper()
             if s['type'] == 'bool':
                 items.append(comp('checkbox', name, rows=[text_row('SET_' + s['key'], s['label'])]))
+            elif s['type'] == 'multi':
+                items.append(comp('checkbox', name, rows=[text_row('SET_' + s['key'], s['label'] + ': ' + o[1]) for o in s.get('options', [])]))
             elif s['type'] in ('choice', 'number'):
                 # a drop-down with every value, as BMW's parking app settings: rows = options
                 # (ItemText), HeaderText = the setting, SelectedItem = the chosen row (mgu.js sets it)

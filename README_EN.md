@@ -86,6 +86,7 @@
 
 - **Graphical menu (default entry)**: Works with both the iDrive rotary controller and touch screen. The right-side panel displays the active version, key temperatures, recording status, and concise guidance alongside the menu.
 - **Core sections**: Cluster & map settings, HUD options, single-page widget position editor (`2 / 10 / 30 px` steps), HUD alignment & parked demo replay, grouped live sensor details, Diagnostics & logs (clearly separating Basic vs Full logs with QR download), and Support & About.
+- **Pause by driving mode**: Independently select Comfort Plus, Sport, Sport Plus and Manual (M) under Map & guidance and HUD. Each output pauses when any selected mode is active and resumes when none match. Clear every checkbox to disable (the default); previously enabled Sport pause keeps both Sport and Sport Plus selected after upgrading.
 - **Fallback & back-row handling**: A "Classic menu" entry remains under System settings. On head units where hardware left-tilt exits the app directly, submenus append a trailing `< Back to previous menu` row.
 
 ---

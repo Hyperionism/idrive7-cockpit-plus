@@ -1035,9 +1035,28 @@
     },
     {
       "key": "hudPauseInSport",
-      "label": "Auto-pause HUD in Sport mode",
-      "type": "bool",
-      "default": false
+      "label": "Auto-pause HUD in selected modes",
+      "type": "multi",
+      "default": 0,
+      "legacyMask": 3,
+      "options": [
+        [
+          4,
+          "Comfort Plus"
+        ],
+        [
+          1,
+          "Sport"
+        ],
+        [
+          2,
+          "Sport Plus"
+        ],
+        [
+          8,
+          "Manual (M)"
+        ]
+      ]
     },
     {
       "key": "hudShowRoad",
@@ -1776,9 +1795,28 @@
     },
     {
       "key": "clusterPauseInSport",
-      "label": "Pause cluster map in Sport",
-      "type": "bool",
-      "default": false
+      "label": "Pause cluster map in selected modes",
+      "type": "multi",
+      "default": 0,
+      "legacyMask": 3,
+      "options": [
+        [
+          4,
+          "Comfort Plus"
+        ],
+        [
+          1,
+          "Sport"
+        ],
+        [
+          2,
+          "Sport Plus"
+        ],
+        [
+          8,
+          "Manual (M)"
+        ]
+      ]
     },
     {
       "key": "callsHudOnly",
