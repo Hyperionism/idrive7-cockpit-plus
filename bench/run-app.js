@@ -62,7 +62,14 @@ process.env.COCKPIT_PLUS_BENCH = '1';
 process.env.CLUSTER_METRICS_BENCH = '1';
 
 const { headUnit } = require(path.join(VENDOR_TOOLS, 'hu-stub.js'));
-const hu = headUnit(stageDir, { live: true, dataDir: dataRoot, log: benchLogger, image: () => Promise.resolve() });
+const hu = headUnit(stageDir, {
+    live: true,
+    dataDir: dataRoot,
+    log: benchLogger,
+    image: () => Promise.resolve(),
+    sets: { uiLanguage: process.env.BENCH_LANG || 'en' },
+});
+const chineseStrings = require(path.join(hu.kitDir, 'locales', 'zh-CN.json'));
 
 const origUiText = hu.ui.text;
 hu.ui.text = (compName, value, row, cell) => {
@@ -71,9 +78,18 @@ hu.ui.text = (compName, value, row, cell) => {
 };
 
 function publishSettings() {
+    const language = hu.settings.get('uiLanguage');
+    const translate = (text) => language === 'zh-CN'
+        ? (chineseStrings[text] || text.replace(/ \(default\)$/, ' ' + chineseStrings['(default)']))
+        : text;
     postToParent({
         t: 'settings',
-        schema: hu.spec.settings,
+        language,
+        schema: hu.spec.settings.filter((item) => item.key !== 'uiLanguage').map((item) => ({
+            ...item,
+            label: translate(item.label),
+            ...(item.options && { options: item.options.map(([value, label]) => [value, translate(label)]) }),
+        })),
         values: Object.assign({}, hu.settings.values),
     });
 }
@@ -82,6 +98,11 @@ hu.settings.onChange(publishSettings);
 function applyBenchSetting(key, val) {
     const meta = hu.settings.item(key);
     if (!meta) return benchLogger.warn('unknown setting key: ' + key);
+    if (key === 'uiLanguage') {
+        if (val !== 'en' && val !== 'zh-CN') return benchLogger.warn('invalid bench language: ' + JSON.stringify(val));
+        if (hu.settings.get(key) !== val) hu.settings.set(key, val);
+        return;
+    }
     const widget = hu.ui.comp('SET_' + key.toUpperCase());
     if (meta.type === 'bool') {
         if (Boolean(hu.settings.get(key)) !== Boolean(val)) widget.emit('action', {});
@@ -188,6 +209,7 @@ function pushManualSignals() {
     });
 
     if (manualState.navActive !== false) {
+        const road = hu.settings.get('uiLanguage') === 'zh-CN' ? '天府大道中段' : 'Tianfu Ave. (Middle)';
         hu.feed('de.bmw.infotainment.navigation.guiding.Guidance', 'guidanceState', 'ACTIVE');
         hu.feed('de.bmw.infotainment.navigation.guiding.Guidance', 'guidingProvider', 'CAR_PLAY');
         hu.feed('de.bmw.infotainment.navigation.guiding.Guidance', 'conclusiveDart', {
@@ -195,13 +217,13 @@ function pushManualSignals() {
                 intersection: {
                     direction: 'RIGHT',
                     formattedDistance: { rawDistance: 220, distance: '220', unit: 'METER' },
-                    description: { elements: [{ text: '天府大道中段' }] },
+                    description: { elements: [{ text: road }] },
                 },
             },
         });
         hu.feed('de.bmw.infotainment.navigation.guiding.Guidance', 'nextIntersection', {
             distance: { rawDistance: 220, distance: '220', unit: 'METER' },
-            intersection: { elements: [{ text: '天府大道中段' }] },
+            intersection: { elements: [{ text: road }] },
         });
         hu.feed('de.bmw.infotainment.navigation.guiding.Guidance', 'finalDestinationInfo', {
             estimatedArrivalTime: { time: { hour: 20, minute: 45, invalid: false } },

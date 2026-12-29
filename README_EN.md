@@ -237,6 +237,12 @@ node test/fullview_companion_test.js
 npm run bench
 ```
 
+Open <http://127.0.0.1:8078>. Each launch starts in English unless you run
+`BENCH_LANG=zh-CN npm run bench`. Use the **Language** dropdown to switch
+between English and Simplified Chinese without restarting. The switch also
+changes app settings and simulated display text; it applies to all tabs
+connected to that simulator. To use a different port, run `PORT=8079 npm run bench`.
+
 </details>
 
 ---
