@@ -20,6 +20,10 @@ const visible = require(path.join(ROOT_DIR, 'shared', 'visible'));
 
 const APP_ID = 'id7_cockpit_plus';
 const HTTP_PORT = Number(process.env.PORT || 8078);
+const BENCH_LANG = process.env.BENCH_LANG || 'en';
+if (!['en', 'zh-CN'].includes(BENCH_LANG)) {
+    throw new Error('BENCH_LANG must be en or zh-CN (received ' + BENCH_LANG + ')');
+}
 const IPC_SOCK = process.env.BENCH_SOCK || (
     process.platform === 'win32'
         ? ('\\\\.\\pipe\\id7-cockpit-plus-bench-' + process.pid)
@@ -280,8 +284,7 @@ function findPython() {
 
 function launchWorker() {
     const pyBin = findPython();
-    const benchLang = process.env.BENCH_LANG || 'zh-CN';
-    const buildOut = execFileSync(pyBin, [BUILD_SCRIPT, '--app-root', ROOT_DIR, '--language', benchLang, '--stub-sdk', APP_ID], {
+    const buildOut = execFileSync(pyBin, [BUILD_SCRIPT, '--app-root', ROOT_DIR, '--language', BENCH_LANG, '--stub-sdk', APP_ID], {
         cwd: ROOT_DIR,
         env: Object.assign({}, process.env, { OAP_STUB_SDK: '1' }),
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -290,6 +293,7 @@ function launchWorker() {
 
     workerProc = fork(path.join(__dirname, 'run-app.js'), [path.join(ROOT_DIR, 'dist', APP_ID), path.join(ROOT_DIR, 'bench', '.data', APP_ID)], {
         env: Object.assign({}, process.env, {
+            BENCH_LANG,
             COCKPIT_PLUS_SOCKET: IPC_SOCK,
             CLUSTER_METRICS_SOCKET: IPC_SOCK,
             HUD_CLUSTER_SOCKET: IPC_SOCK,
@@ -300,7 +304,11 @@ function launchWorker() {
     workerProc.on('message', (msg) => {
         if (!msg) return;
         if (msg.t === 'status') { latestStatusText = msg.s; pushSse({ t: 'status', s: latestStatusText }); }
-        else if (msg.t === 'settings') { latestSettings = msg; pushSse(msg); }
+        else if (msg.t === 'settings') {
+            if (latestSettings && msg.language !== latestSettings.language) latestStatusText = '';
+            latestSettings = msg;
+            pushSse(msg);
+        }
         else if (msg.t === 'telemetry') { latestTelemetry = msg.v; pushSse(msg); }
         else if (msg.t === 'log') { emitLog(msg.level || 'info', msg.s); }
     });

@@ -242,6 +242,11 @@ node test/fullview_companion_test.js
 npm run bench
 ```
 
+打开 <http://127.0.0.1:8078>。每次启动默认显示英文；如需以简体中文启动，请运行
+`BENCH_LANG=zh-CN npm run bench`。可通过**语言（Language）**下拉菜单实时切换，
+无需重启。切换也会更新应用设置和模拟显示文字，并对连接到同一模拟器的所有标签页生效。
+如需更换端口，可运行 `PORT=8079 npm run bench`。
+
 </details>
 
 ---
