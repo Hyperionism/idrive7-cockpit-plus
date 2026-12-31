@@ -685,24 +685,15 @@ const DEFAULT_WING_GEOM = {
 };
 
 // M Cluster Normal Mode right-wing circular tachometer pocket (1920x720 world coordinates;
-// calibrated against real-car M Normal cluster photo: clears outer 8..0 tach arc & inner map bezel, bottom <= 592).
+// bottom at 581).
+// Approximate photo-derived contour. Only the background extends to the
+// inner tip; the cover and BC text retain their original world positions.
 const M_NORMAL_WING_GEOM = {
-    top: [
-        [1270, 114], [1330, 110], [1400, 112], [1468, 122], [1525, 138],
-    ],
-    handleBottom: [
-        [1270, 114], [1276, 126], [1310, 134], [1364, 144], [1388, 156],
-    ],
-    outer: [
-        [138, 1525], [160, 1572], [190, 1618], [225, 1656], [265, 1690],
-        [305, 1716], [348, 1732], [385, 1734], [425, 1722], [465, 1700],
-        [505, 1672], [545, 1638], [575, 1606], [592, 1574],
-    ],
-    inner: [
-        [156, 1388], [185, 1408], [225, 1438], [268, 1468], [312, 1494],
-        [356, 1508], [398, 1496], [448, 1476], [500, 1452], [550, 1430], [592, 1412],
-    ],
-    bottomY: 592,
+    top: [[1168,99], [1246,106], [1422,125], [1528,150]],
+    handleBottom: [[1168,99], [1174,113], [1183,118], [1250,128], [1273,135]],
+    inner: [[135,1273], [148,1288], [182,1315], [211,1336], [274,1380], [340,1405], [370,1406], [440,1388], [510,1360], [546,1344], [581,1329]],
+    outer: [[150,1528], [214,1618], [275,1680], [339,1721], [370,1725], [410,1720], [463,1705], [505,1660], [549,1606], [571,1580], [581,1556]],
+    bottomY: 581,
 };
 
 // M Cluster Sport/Track Bracket Mode right info pocket (1920x720 world coordinates;
@@ -773,16 +764,19 @@ function evalWingTopY(g, m, wx) {
     return m.outerTopY;
 }
 
-function evalWingLeftMask(g, m, wx, wy, innerX) {
+function evalWingLeftMask(g, m, wx, wy, innerX, aaScale) {
+    const sc = (typeof aaScale === 'number' && isFinite(aaScale) && aaScale > 1) ? aaScale : 1;
+    const padLo = 1.5 * sc;
+    const padHi = 2.0 * sc;
     // Fast path for pixels well inside the main wing body (right of pan-handle seam)
-    if (wx > m.seamX + 2.0) {
+    if (wx > m.seamX + padHi) {
         if (wy < m.iy0) return 1.0;
-        return smoothstep(innerX - 1.5, innerX + 2.0, wx);
+        return smoothstep(innerX - padLo, innerX + padHi, wx);
     }
     // Pan-handle underside + left tip region
     let handleVal = 0;
-    if (wx >= m.hx0 - 1.5 && wy <= Math.max(m.hyMax, m.iy0) + 2.5) {
-        const tipAa = smoothstep(m.hx0 - 1.5, m.hx0 + 2.0, wx);
+    if (wx >= m.hx0 - padLo && wy <= Math.max(m.hyMax, m.iy0) + 2.5 * sc) {
+        const tipAa = smoothstep(m.hx0 - padLo, m.hx0 + padHi, wx);
         let hBotY;
         if (wx <= m.hxE) {
             hBotY = pwl(g.handleBottom, wx);
@@ -791,13 +785,13 @@ function evalWingLeftMask(g, m, wx, wy, innerX) {
         } else {
             hBotY = m.hyE;
         }
-        handleVal = tipAa * smoothstep(hBotY + 1.5, hBotY - 2.0, wy);
+        handleVal = tipAa * smoothstep(hBotY + padLo, hBotY - padHi, wy);
     }
-    const t = smoothstep(m.seamX - 1.5, m.seamX + 2.0, wx);
+    const t = smoothstep(m.seamX - padLo, m.seamX + padHi, wx);
     if (wy < m.iy0) {
         return (1 - t) * handleVal + t;
     }
-    const wingLeftVal = smoothstep(innerX - 1.5, innerX + 2.0, wx);
+    const wingLeftVal = smoothstep(innerX - padLo, innerX + padHi, wx);
     return Math.max((1 - t) * handleVal, wingLeftVal);
 }
 
@@ -828,7 +822,7 @@ function buildStockBackdrop(cover, cw, ch, opts) {
     const artCenterX = (typeof o.artCenterX === 'number' && isFinite(o.artCenterX)) ? o.artCenterX : 1552;
     const artCenterY = (typeof o.artCenterY === 'number' && isFinite(o.artCenterY)) ? o.artCenterY : 344;
     const noVignette = Boolean(o.noVignette);
-    const cacheKey = [cw, ch, dispW, dispH, ox, oy, vx, vy, peakArtAlpha, solidBaseAlpha, artCenterX, artCenterY, noVignette ? 1 : 0, geomId].join(':');
+    const cacheKey = [cw, ch, dispW, dispH, ox, oy, vx, vy, peakArtAlpha, solidBaseAlpha, artCenterX, artCenterY, o.artWidth || 524, noVignette ? 1 : 0, geomId].join(':');
     if (_lastBackdropCache.coverRef === cover && _lastBackdropCache.key === cacheKey && _lastBackdropCache.buf) {
         return _lastBackdropCache.buf;
     }
@@ -865,7 +859,7 @@ function buildStockBackdrop(cover, cw, ch, opts) {
     }
 
     const out = Buffer.alloc(cw * ch * 4);
-    const artW = 524;
+    const artW = o.artWidth || 524;
     const artH = 524;
     const artX0World = artCenterX - Math.round(artW / 2);
     const artY0World = artCenterY - Math.round(artH / 2);
@@ -898,7 +892,7 @@ function buildStockBackdrop(cover, cw, ch, opts) {
             if (inYBand && wx <= outerX) {
                 const topY = evalWingTopY(g, m, wx);
                 if (wy >= topY) {
-                    const leftMask = evalWingLeftMask(g, m, wx, wy, innerX);
+                    const leftMask = evalWingLeftMask(g, m, wx, wy, innerX, Math.max(1, scaleX));
                     if (leftMask > 0.005) {
                         const topAa = smoothstep(topY, topY + aaPad, wy);
                         const rightAa = smoothstep(outerX, outerX - aaPad, wx);
@@ -995,7 +989,7 @@ function buildSolidWingBacking(cw, ch, opts) {
             if (wx > outerX) continue;
             const topY = evalWingTopY(g, m, wx);
             if (wy < topY) continue;
-            const leftMask = evalWingLeftMask(g, m, wx, wy, innerX);
+            const leftMask = evalWingLeftMask(g, m, wx, wy, innerX, Math.max(1, scaleX));
             if (leftMask <= 0.005) continue;
             const mask = smoothstep(topY, topY + aaPad, wy) * botAa * smoothstep(outerX, outerX - aaPad, wx) * leftMask;
             if (mask <= 0.005) continue;
@@ -1084,6 +1078,154 @@ function buildWingJunctionImage(rgba, sw, sh, dstW, dstH, ox, oy) {
     return out;
 }
 
+/**
+ * Build full-resolution single-channel (R8, 1 byte/pixel) smooth anti-aliased wing mask
+ * for GPU 2-effect backdrop composition (536x520 = 278,720 B, uploaded once per geomId).
+ */
+function buildWingMaskR8(cw, ch, opts) {
+    const o = opts || {};
+    const g = (o.geom && o.geom.top && o.geom.outer && o.geom.inner) ? o.geom : DEFAULT_WING_GEOM;
+    const ox = typeof o.ox === 'number' ? o.ox : 1244;
+    const oy = typeof o.oy === 'number' ? o.oy : 88;
+    const dispW = (typeof o.dispW === 'number' && o.dispW > 0) ? o.dispW : cw;
+    const dispH = (typeof o.dispH === 'number' && o.dispH > 0) ? o.dispH : ch;
+    const out = Buffer.alloc(cw * ch);
+    const scaleX = dispW / cw;
+    const scaleY = dispH / ch;
+    const aaPad = Math.max(3, Math.round(3 * Math.max(scaleX, scaleY)));
+    const m = buildWingMaskMeta(g);
+    for (let y = 0; y < ch; y++) {
+        const wy = oy + ((scaleY === 1) ? y : ((y + 0.5) * scaleY));
+        if (wy < m.minY || wy > m.botY) continue;
+        const botAa = smoothstep(m.botY, m.botY - aaPad, wy);
+        const innerX = pwl(g.inner, wy);
+        const outerX = pwl(g.outer, wy);
+        const rowOut = y * cw;
+        for (let x = 0; x < cw; x++) {
+            const wx = ox + ((scaleX === 1) ? x : ((x + 0.5) * scaleX));
+            if (wx > outerX) continue;
+            const topY = evalWingTopY(g, m, wx);
+            if (wy < topY) continue;
+            const leftMask = evalWingLeftMask(g, m, wx, wy, innerX, Math.max(1, scaleX));
+            if (leftMask <= 0.004) continue;
+            const mask = smoothstep(topY, topY + aaPad, wy) * botAa * smoothstep(outerX, outerX - aaPad, wx) * leftMask;
+            if (mask > 0.004) out[rowOut + x] = Math.min(255, Math.round(mask * 255));
+        }
+    }
+    return out;
+}
+
+/**
+ * Build low-res (134x130 RGBA8 = 69,680 B) unclipped 1-pass blurred album art (or tinted radial glow
+ * when no cover is present) for GPU bilinear upscaling + full-res R8 wing masking.
+ */
+function buildUnclippedBlurArt(cover, cw, ch, opts) {
+    const o = opts || {};
+    const ox = typeof o.ox === 'number' ? o.ox : 1244;
+    const oy = typeof o.oy === 'number' ? o.oy : 88;
+    const dispW = (typeof o.dispW === 'number' && o.dispW > 0) ? o.dispW : cw;
+    const dispH = (typeof o.dispH === 'number' && o.dispH > 0) ? o.dispH : ch;
+    const out = Buffer.alloc(cw * ch * 4);
+    const scaleX = dispW / cw;
+    const scaleY = dispH / ch;
+
+    if (cover && cover.d && cover.w && cover.h) {
+        const s = cover.w;
+        const sh = cover.h;
+        const srcRgba = cover.d;
+        const blurred = Buffer.allocUnsafe(s * sh * 3);
+        for (let y = 0; y < sh; y++) {
+            const ym = y > 0 ? y - 1 : 0;
+            const yp = y + 1 < sh ? y + 1 : sh - 1;
+            const rows = [ym, y, yp];
+            for (let x = 0; x < s; x++) {
+                const xm = x > 0 ? x - 1 : 0;
+                const xp = x + 1 < s ? x + 1 : s - 1;
+                const cols = [xm, x, xp];
+                let r = 0, gr = 0, b = 0;
+                for (let ry = 0; ry < 3; ry++) {
+                    const rowOff = rows[ry] * s;
+                    for (let cx0 = 0; cx0 < 3; cx0++) {
+                        const so = (rowOff + cols[cx0]) * 4;
+                        r += srcRgba[so];
+                        gr += srcRgba[so + 1];
+                        b += srcRgba[so + 2];
+                    }
+                }
+                const dstOff = (y * s + x) * 3;
+                blurred[dstOff] = Math.round(r / 9);
+                blurred[dstOff + 1] = Math.round(gr / 9);
+                blurred[dstOff + 2] = Math.round(b / 9);
+            }
+        }
+        const artCenterX = (typeof o.artCenterX === 'number' && isFinite(o.artCenterX)) ? o.artCenterX : 1552;
+        const artCenterY = (typeof o.artCenterY === 'number' && isFinite(o.artCenterY)) ? o.artCenterY : 344;
+        const artW = o.artWidth || 524;
+        const artH = 524;
+        const artX0World = artCenterX - Math.round(artW / 2);
+        const artY0World = artCenterY - Math.round(artH / 2);
+        const srcSpanX = (s - 1) / artW;
+        const srcSpanY = (sh - 1) / artH;
+        const peakAlpha = (typeof o.peakAlpha === 'number' && isFinite(o.peakAlpha))
+            ? Math.max(10, Math.min(255, Math.round(o.peakAlpha)))
+            : 98;
+        for (let y = 0; y < ch; y++) {
+            const wy = oy + ((y + 0.5) * scaleY);
+            const sy = Math.max(0, Math.min(sh - 1, (wy - artY0World) * srcSpanY));
+            const iy0 = Math.floor(sy);
+            const iy1 = Math.min(sh - 1, iy0 + 1);
+            const fy = sy - iy0;
+            const rowOut = y * cw;
+            for (let x = 0; x < cw; x++) {
+                const wx = ox + ((x + 0.5) * scaleX);
+                const sx = Math.max(0, Math.min(s - 1, (wx - artX0World) * srcSpanX));
+                const ix0 = Math.floor(sx);
+                const ix1 = Math.min(s - 1, ix0 + 1);
+                const fx = sx - ix0;
+                const o00 = (iy0 * s + ix0) * 3;
+                const o10 = (iy0 * s + ix1) * 3;
+                const o01 = (iy1 * s + ix0) * 3;
+                const o11 = (iy1 * s + ix1) * 3;
+                const w00 = (1 - fx) * (1 - fy);
+                const w10 = fx * (1 - fy);
+                const w01 = (1 - fx) * fy;
+                const w11 = fx * fy;
+                const oo = (rowOut + x) * 4;
+                out[oo] = Math.round(blurred[o00] * w00 + blurred[o10] * w10 + blurred[o01] * w01 + blurred[o11] * w11);
+                out[oo + 1] = Math.round(blurred[o00 + 1] * w00 + blurred[o10 + 1] * w10 + blurred[o01 + 1] * w01 + blurred[o11 + 1] * w11);
+                out[oo + 2] = Math.round(blurred[o00 + 2] * w00 + blurred[o10 + 2] * w10 + blurred[o01 + 2] * w01 + blurred[o11 + 2] * w11);
+                out[oo + 3] = peakAlpha;
+            }
+        }
+        return out;
+    }
+
+    // No-cover tinted radial glow (unclipped, masked in GPU by rw_bg_mask)
+    const cxGlow = (typeof o.glowCx === 'number' ? o.glowCx : 220) / scaleX;
+    const cyGlow = (typeof o.glowCy === 'number' ? o.glowCy : 186) / scaleY;
+    const rGlow = Math.max(8, (typeof o.glowR === 'number' ? o.glowR : 138) / Math.max(scaleX, scaleY));
+    const rgb = o.isIce ? [255, 130, 38] : [56, 178, 246];
+    const peakA = o.hasMedia ? 38 : 24;
+    for (let y = 0; y < ch; y++) {
+        const dy = (y - cyGlow) / rGlow;
+        const rowOut = y * cw;
+        for (let x = 0; x < cw; x++) {
+            const dx = (x - cxGlow) / rGlow;
+            const d2 = dx * dx + dy * dy;
+            if (d2 >= 1) continue;
+            const f = 1 - Math.sqrt(d2);
+            const a = Math.round(peakA * f * f);
+            if (a <= 0) continue;
+            const oo = (rowOut + x) * 4;
+            out[oo] = rgb[0];
+            out[oo + 1] = rgb[1];
+            out[oo + 2] = rgb[2];
+            out[oo + 3] = a;
+        }
+    }
+    return out;
+}
+
 module.exports = {
     MAX_BYTES,
     MAX_SIDE,
@@ -1100,6 +1242,8 @@ module.exports = {
     setCoverProbe,
     buildStockBackdrop,
     buildSolidWingBacking,
+    buildWingMaskR8,
+    buildUnclippedBlurArt,
     clearBackdropModuleCache,
     DEFAULT_WING_GEOM,
     M_NORMAL_WING_GEOM,
