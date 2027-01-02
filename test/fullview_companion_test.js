@@ -531,6 +531,8 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
       'class MapFeed {',
       '    void set_hud_width(unsigned pct);',
       '    void set_hud_keep_shown(bool keep);',
+      '    bool latest(std::vector<uint8_t> *out) const;',
+      '    OutputPart held_part_;',
       '    const char *unpacked_why_ = nullptr;   /* why always_packed did not apply, as last logged */',
       '};'
     ].join('\n') + '\n',
@@ -571,6 +573,44 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
       'void MapFeed::set_hud_width(unsigned pct)',
       '{',
       '}',
+      'void MapFeed::remake_layer()',
+      '{',
+      '    if (layer_) {',
+      '    }',
+      '}',
+      'void MapFeed::send_pending(int64_t now_ms)',
+      '{',
+      '    uint64_t sid = 0;',
+      '    if (worker_.take(&scaled_, &sid, shape_, in_worker_ ? &held_ : nullptr)) {',
+      '        in_worker_ = false;',
+      '        if (unseen())',
+      '            held_new_ = !held_.empty();   /* scaled again when seen */',
+      '        else if (!scaled_.empty() && layer_)',
+      '            client_.frame(layer_, &scaled_, sid);',
+      '    }',
+      '    if (worker_.submit(&held_, id_, shape_)) {',
+      '    }',
+      '}',
+      'void MapFeed::hold(std::vector<uint8_t> *atlas, uint64_t id)',
+      '{',
+      '    id_ = id;',
+      '    held_.swap(*atlas);',
+      '    held_new_ = true;',
+      '    elsewhere_ = in_worker_ = false;',
+      '    held_part_ = OutputPart();',
+      '}',
+      'void MapFeed::changed(uint64_t id)',
+      '{',
+      '    id_ = id;',
+      '    held_new_ = elsewhere_ = true;',
+      '    in_worker_ = false;',
+      '}',
+      'bool MapFeed::latest(std::vector<uint8_t> *out) const',
+      '{',
+      '    if (elsewhere_ || in_worker_ || held_part_.set())',
+      '        return false;',
+      '    return false;',
+      '}',
       'void MapFeed::poll(int64_t now_ms) {',
       '    send_pending(now_ms);',
       '    if (connected_ && !client_.connected()) {',
@@ -593,6 +633,10 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
       'void MapFeeds::follow() {',
       '    if (cluster_on_ != !!cluster_) {',
       '        if (cluster_on_) {',
+      '        } else {',
+      '            if (hud_ && hud_->picture_elsewhere() && cluster_->latest(&copy_))',
+      '                hud_->hold(&copy_, id_);',
+      '            cluster_.reset();',
       '        }',
       '    }',
       '    if (hud_on_ && !hud_) {',
@@ -625,6 +669,11 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
       '    bool renderer_ev = false;',
       '    return renderer_ev;',
       '}',
+      'void MapFeeds::feed_hud(int64_t now_ms)',
+      '{',
+      '    if (cluster_ && hud_ && hud_->takes_frames() && hud_->wants_picture(now_ms) && cluster_->latest(&copy_))',
+      '        hud_->offer(&copy_, id_, now_ms);',
+      '}',
       'FeedStatus MapFeeds::status() const {',
       '    FeedStatus s;',
       '    s.cluster = cluster_on_;',
@@ -652,7 +701,8 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   const res = patchIdriveApps(idriveRoot);
   assert.strictEqual(res.clusterRenderVersion, pins.clusterRenderVersion);
   assert.strictEqual(res.wazeOnClusterVersion, pins.wazeOnClusterVersion);
-  assert.strictEqual(res.robertnWazeAppVersion, '0.7.1');
+  assert.strictEqual(res.robertnWazeAppVersion, pins.robertnWazeAppVersion);
+  assert.match(res.robertnWazeAppVersion, /^2\.9\.\d+$/, 'FullView controller uses the suite version series');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'yuv_atlas.cpp'), 'utf8'), origAtlas, 'kit/yuv_atlas.cpp must stay untouched for upstream TraceGpu shader hash parity');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'block_pack.cpp'), 'utf8'), origBlock, 'kit/block_pack.cpp must stay untouched for upstream TraceGpu shader hash parity');
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'map_upload.h'), 'utf8').includes('frame_bytes(uint32_t w, uint32_t h)'));
@@ -674,10 +724,13 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   const mfOut = fs.readFileSync(path.join(wocDir, 'src', 'map_feed.cpp'), 'utf8');
   assert.ok(mfOut.includes('lo_.yield = junc_overlay || hosted()'), 'HUD junction must yield to stock popups');
   assert.ok(mfOut.includes('COCKPIT_NATIVE_MAP_ZOOM') && mfOut.includes('read_cockpit_native_zoom_pct()') && mfOut.includes('remake_layer()'));
+  assert.ok(mfOut.includes('in_worker_shape_') && mfOut.includes('in_worker_gen_') && mfOut.includes('roi_sent_++'), 'ROI worker take/submit must track per-job shape and gen');
   const mfhOut = fs.readFileSync(path.join(wocDir, 'src', 'map_feed.h'), 'utf8');
   assert.ok(mfhOut.includes('native_zoom_pct_') && mfhOut.includes('last_zoom_check_ms_') && mfhOut.includes('COCKPIT_HUD_JUNCTION') && mfhOut.includes('HudJunctionSpec'));
+  assert.ok(mfhOut.includes('hud_roi_submits') && mfhOut.includes('has_roi_only()'));
   const mfscOut = fs.readFileSync(path.join(wocDir, 'src', 'map_feeds.cpp'), 'utf8');
   assert.ok(mfscOut.includes('#include <cstdio>') && mfscOut.includes('poll_hud_junction') && mfscOut.includes('/dev/shm/cockpit-hud-junction') && mfscOut.includes('carplay_preview.rgb') && mfscOut.includes('s.hud = user_hud_on_;'));
+  assert.ok(mfscOut.includes('hud_->has_roi_only()') && mfscOut.includes('s.hud_roi_sent ='));
   const cpOut = fs.readFileSync(path.join(wocDir, 'patch', 'carplay_patch.js'), 'utf8');
   assert.ok(cpOut.includes('COCKPIT_PROPORTIONAL_MM') && cpOut.includes('w === 1632 && h === 720') && cpOut.includes('207') && cpOut.includes('92'));
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'compositor.h'), 'utf8').includes('mask_effects()'));
@@ -686,8 +739,14 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('"host_mask"'));
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(crDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocDir, 'component.json'), 'utf8')).uninstallable, true);
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '0.7.1');
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'mgu-app.json'), 'utf8')).version, '0.7.1');
+  const controlPackage = JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8'));
+  const controlManifest = JSON.parse(fs.readFileSync(path.join(wocAppDir, 'mgu-app.json'), 'utf8'));
+  const controlRelease = JSON.parse(fs.readFileSync(path.join(wocAppDir, 'release.json'), 'utf8'));
+  assert.strictEqual(controlPackage.name, 'robertn_waze_cluster');
+  assert.strictEqual(controlManifest.id, controlPackage.name);
+  assert.strictEqual(controlPackage.version, pins.robertnWazeAppVersion);
+  assert.strictEqual(controlManifest.version, controlPackage.version);
+  assert.strictEqual(controlRelease.requires['waze-on-cluster'], pins.wazeOnClusterVersion);
   assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.res !== '1632x720'"));
   assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.safe !== '560x500+536+110'"));
   const patchdOut = fs.readFileSync(path.join(wocDir, 'patch', 'patchd.js'), 'utf8');
